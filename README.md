@@ -22,6 +22,7 @@ and a colour screen – with no Yoto cloud account involved.
 - [Home Assistant integration](#home-assistant-integration)
 - [Built-in storage](#built-in-storage)
 - [Installation](#installation)
+- [Headphone boost](#headphone-boost)
 - [Configuration notes](#configuration-notes)
 - [Troubleshooting](#troubleshooting)
 - [Restoring the stock firmware](#restoring-the-stock-firmware)
@@ -41,6 +42,7 @@ and a colour screen – with no Yoto cloud account involved.
 - **Internet radio** straight from the menu – stations listed in `stations.txt` on the storage
 - **Chimes** for startup, card scans, power-off, low battery, Bluetooth pairing and connection
 - Volume applied in software, so the knob controls speaker and headphones alike
+- **Headphone boost** (optional) – lets the knob go past 100 % with headphones in, up to 200 %
 - Built-in mixer and resampler: chimes play over music; non-44.1 kHz audio is converted
 
 ### Cards (NFC)
@@ -171,7 +173,7 @@ I2C: SDA GPIO21, SCL GPIO25. I2S: MCLK GPIO0, BCLK GPIO5, LRCLK GPIO18, DOUT GPI
 
 | Control | Action |
 | --- | --- |
-| Left knob – turn | Volume |
+| Left knob – turn | Volume (past 100 % with headphone boost on) |
 | Right knob – turn | Next / previous track (phone, Music Assistant or storage folder) |
 | Either knob – click | Play / pause (per source) |
 | Left knob – hold 0.8 s | **Full stop** (any source; also stops the phone over Bluetooth) |
@@ -197,7 +199,8 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 - **Radio** – internet radio stations from `stations.txt`
 - **Toothbrush timer** – start the 2 min 15 s brushing timer
 - **Sleep timer** – Off, 15, 30, 45, 60 min
-- **Settings** – screen timeout, auto power-off, brightness, theme, clock style, night mode
+- **Settings** – screen timeout, auto power-off, brightness, theme, clock style, night mode,
+  headphone boost
 - **Info** – IP address, Wi-Fi signal, battery, charging, storage free, uptime, ESPHome version
 - **Power** – restart, power off (with confirmation)
 
@@ -209,7 +212,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | --- | --- |
 | Idle | Large clock, AM/PM and date |
 | Playing / paused | Cover art (if any), title, artist or "Track N of M", "Paused" |
-| Volume change | Percentage and bar |
+| Volume change | Percentage and bar (amber past 100 % with headphone boost) |
 | Card scanned | Green tick; then your automation's tick/cross and message |
 | Bluetooth pairing | Bluetooth symbol, countdown |
 | Status bar | Headphones · Wi-Fi signal · Bluetooth · battery % · battery |
@@ -233,6 +236,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | Bluetooth, Bluetooth when away | Switches |
 | Bluetooth connected, Bluetooth source | Binary sensor / text |
 | Headphones | Binary sensor |
+| Headphone boost, Headphone boost level | Switch / number (110–200 %) |
 | Last tag | Text sensor |
 | IP address, Wi-Fi signal | Diagnostics |
 | Storage size, Storage free | Diagnostics (MB) |
@@ -286,7 +290,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 
 - A Yoto Mini (board config #04), opened to the main board
 - A **3.3 V** USB-to-serial adapter, fine wire / pogo pin, soldering iron, multimeter
-- ESPHome **2026.10.0** or newer (enforced by `min_version`), and `esptool` v5 (`pipx install esptool`)
+- ESPHome **2026.11.0** or newer (enforced by `min_version`), and `esptool` v5 (`pipx install esptool`)
 - Music Assistant **2.10.7** or newer (Sendspin encryption, required by ESPHome 2026.10)
 - The two stock amp DSP files from Open Yoto (`firmware/components/aw88194/`):
   `factory_aw88194_fw.bin` (2036 bytes) and `factory_aw88194_cfg_rev04.bin` (924 bytes)
@@ -359,9 +363,29 @@ enabled, so a bad update reverts automatically.
 
 ---
 
+## Headphone boost
+
+Turn on **Headphone boost** (menu → Settings, the admin page's Sound page, or Home Assistant).
+With headphones in and the volume at 100 %, keep turning the left knob to go past 100 %; the
+screen shows the boost in amber. Turning back down steps the boost off first, then lowers the
+volume as normal.
+
+- Each 10 % step adds 2 dB, so 200 % is +20 dB over normal.
+- Up to about 130 % stays clean. Above that it gets louder, but very loud tracks can crackle; if
+  one does, back off a step or two.
+- **Headphone boost level** sets how far the knob can go (110–200 %).
+- The speaker isn't affected, and the boost resets when headphones are unplugged or the volume
+  drops below 100 %.
+- Kids' headphones often have their own volume limiter (about 85 dB), which caps how loud they
+  get whatever the setting.
+
+Please mind young ears: 200 % is a big jump over the normal maximum.
+
+---
+
 ## Configuration notes
 
-- **Bluetooth component** is pinned: `github://cociweb/a2dp-sink@54e644c1cc8d3acbb2b89432ab87a5cae30b68ac`.
+- **Bluetooth component** is pinned: `github://cociweb/a2dp-sink@691570c62c0a07f0bb7acee24fd4a7ffede6bd52`.
   It needs `include_builtin_idf_components: [esp_coex]` under `esp32 → framework → advanced`.
 - **`advertise_web_ui: true`** (on `yoto_storage`) powers the "Visit" link. Don't also declare
   an `mdns: services:` entry for port 8080.
@@ -385,6 +409,7 @@ enabled, so a bad update reverts automatically.
 | Knob turns the wrong way | Add `invert: true` to that knob under `yoto_encoder`. |
 | Strange behaviour after config changes | ESPHome dashboard → **Clean Build Files**, then Install. |
 | Playback glitchy right after an update | Reboot once; check Wi-Fi signal (better than about -70 dBm). |
+| A setting's new range doesn't show after an update | The device is still on the old build – Clean Build Files, reinstall, and check the compile time on the HA device page. |
 
 ---
 
