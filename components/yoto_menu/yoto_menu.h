@@ -71,6 +71,8 @@ class Menu {
   std::function<void(int)> set_theme;
   std::function<int()> clock_style;        // 0 Digital, 1 Analog, 2 Minimal
   std::function<void(int)> set_clock_style;
+  std::function<bool()> hp_boost;           // headphone volume boost
+  std::function<void(bool)> set_hp_boost;
   std::function<bool()> night_auto;
   std::function<void(bool)> set_night_auto;
 
@@ -472,6 +474,11 @@ class Menu {
         v.push_back({"Brightness", pct, [this, br] {
                        if (this->set_brightness)
                          this->set_brightness(cycle_(br, {0.25f, 0.5f, 0.75f, 1.0f}));
+                     }});
+        const bool hb = this->hp_boost && this->hp_boost();
+        v.push_back({"Headphone boost", on_off_(hb), [this, hb] {
+                       if (this->set_hp_boost)
+                         this->set_hp_boost(!hb);
                      }});
         static const char *const THEMES[] = {"Dark", "Light", "Night", "Colourful"};
         const int th = this->theme ? this->theme() : 0;

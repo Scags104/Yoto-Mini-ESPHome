@@ -1,12 +1,13 @@
 esphome:
   name: yoto
   friendly_name: yoto
-  min_version: 2026.10.0
+  min_version: 2026.11.0
   on_boot:
     priority: -100
     then:
       - pcf8563.read_time: rtc
       - script.execute: es8156_yoto_init
+      - script.execute: apply_hp_gain
       - lambda: 'id(battery).set_charge_limit(id(charge_limit).state);'
       - lambda: |-
           auto &m = yoto_menu::menu;
@@ -48,6 +49,8 @@ esphome:
             return i.has_value() ? (int) *i : 0;
           };
           m.set_clock_style = [](int i) { auto c = id(clock_style_select).make_call(); c.set_index(i); c.perform(); };
+          m.hp_boost = []() { return id(hp_boost).state; };
+          m.set_hp_boost = [](bool on) { if (on) id(hp_boost).turn_on(); else id(hp_boost).turn_off(); };
           m.night_auto = []() { return id(night_auto).state; };
           m.set_night_auto = [](bool on) { if (on) id(night_auto).turn_on(); else id(night_auto).turn_off(); };
           m.restart = []() { App.safe_reboot(); };
@@ -140,6 +143,17 @@ pca6416a:
     address: 0x20
 
 switch:
+  - platform: template
+    id: hp_boost
+    name: "Headphone boost"
+    icon: mdi:headphones-settings
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_turn_on:
+      - script.execute: apply_hp_gain
+    on_turn_off:
+      - script.execute: apply_hp_gain
   - platform: template
     id: bluetooth_enabled
     name: "Bluetooth"
@@ -368,6 +382,7 @@ binary_sensor:
       - delayed_on_off: 150ms
     on_state:
       - lambda: 'id(spk_amp).set_muted(x);'
+      - script.execute: apply_hp_gain
   - platform: a2dp_sink
     a2dp_sink_id: a2dp_receiver
     id: bt_connected
@@ -594,6 +609,12 @@ media_player:
       - script.execute: amp_follow_playback
       - script.execute: duck_for_announcement
     on_volume:
+      - if:
+          condition:
+            lambda: 'return id(hp_boost_pct) > 100 && id(yoto_player).volume < 0.995f;'
+          then:
+            - lambda: 'id(hp_boost_pct) = 100;'
+            - script.execute: apply_hp_gain
       - lambda: |-
           if (!id(splash_done)) return;
           id(overlay_type) = 1;
@@ -619,6 +640,17 @@ script:
           id(hp_dac).read_byte(0xFE, &id0);
           ESP_LOGI("yoto_audio", "ES8156 init %s, chip ID 0x%02X%02X (expect 0x8155)",
                    ok ? "OK" : "had I2C errors", id1, id0);
+  - id: apply_hp_gain
+    mode: restart
+    then:
+      - lambda: |-
+          if (!id(hp_boost).state || !id(headphones).state) id(hp_boost_pct) = 100;
+          const int max_pct = (int) id(hp_boost_level).state;
+          if (id(hp_boost_pct) > max_pct) id(hp_boost_pct) = max_pct;
+          int reg = 0xB4 + ((id(hp_boost_pct) - 100) / 10) * 4;
+          if (reg > 0xDC) reg = 0xDC;
+          id(hp_dac).write_byte(0x14, (uint8_t) reg);
+          ESP_LOGI("yoto_audio", "Headphone gain: %d%% (reg 0x%02X)", id(hp_boost_pct), reg);
   - id: duck_for_announcement
     mode: restart
     then:
@@ -949,6 +981,9 @@ globals:
   - id: splash_done
     type: bool
     initial_value: 'false'
+  - id: hp_boost_pct
+    type: int
+    initial_value: '100'
   - id: tb_active
     type: bool
     initial_value: 'false'
@@ -1014,6 +1049,21 @@ select:
       - lambda: 'id(screen_dirty) = true;'
 
 number:
+  - platform: template
+    id: hp_boost_level
+    name: "Headphone boost level"
+    icon: mdi:volume-plus
+    unit_of_measurement: "%"
+    min_value: 110
+    max_value: 200
+    step: 10
+    initial_value: 150
+    optimistic: true
+    restore_value: true
+    mode: slider
+    entity_category: config
+    on_value:
+      - script.execute: apply_hp_gain
   - platform: template
     id: night_brightness
     name: "Night mode brightness"
@@ -1525,10 +1575,20 @@ display:
       if (id(overlay_type) != 0 && static_cast<int32_t>(now_ms - id(overlay_until)) < 0) {
         switch (id(overlay_type)) {
           case 1: {
-            const int v = static_cast<int>(id(yoto_player).volume * 100.0f + 0.5f);
-            it.printf(120, 105, id(font_large), WHITE, TextAlign::CENTER, "%d%%", v);
+            const int vol = static_cast<int>(id(yoto_player).volume * 100.0f + 0.5f);
+            const int boost = id(hp_boost_pct);
+            const int v = boost > 100 ? boost : vol;
+            it.printf(120, 105, id(font_large), boost > 100 ? AMBER : WHITE, TextAlign::CENTER, "%d%%", v);
             it.rectangle(30, 150, 180, 22, WHITE);
-            it.filled_rectangle(32, 152, 176 * v / 100, 18, BLUE);
+            const int max_scale = (id(hp_boost).state && id(headphones).state) ? (int) id(hp_boost_level).state : 100;
+            if (boost > 100) {
+              const int base_w = 176 * 100 / max_scale;
+              it.filled_rectangle(32, 152, base_w, 18, BLUE);
+              it.filled_rectangle(32 + base_w, 152, 176 * (boost - 100) / max_scale, 18, AMBER);
+              it.print(120, 194, id(font_small), AMBER, TextAlign::CENTER, "Headphone boost");
+            } else {
+              it.filled_rectangle(32, 152, 176 * v / max_scale, 18, BLUE);
+            }
             return;
           }
           case 2:
@@ -1718,7 +1778,21 @@ yoto_encoder:
                 yoto_menu::menu.move(1);
                 id(screen_dirty) = true;
           else:
-            - media_player.volume_up: yoto_player
+            - if:
+                condition:
+                  lambda: |-
+                    return id(hp_boost).state && id(headphones).state &&
+                           id(yoto_player).volume >= 0.995f;
+                then:
+                  - lambda: |-
+                      const int max_pct = (int) id(hp_boost_level).state;
+                      if (id(hp_boost_pct) < max_pct) id(hp_boost_pct) += 10;
+                      id(overlay_type) = 1;
+                      id(overlay_until) = millis() + 2000;
+                      id(screen_dirty) = true;
+                  - script.execute: apply_hp_gain
+                else:
+                  - media_player.volume_up: yoto_player
     on_anticlockwise:
       - script.execute: wake_screen
       - if:
@@ -1729,7 +1803,18 @@ yoto_encoder:
                 yoto_menu::menu.move(-1);
                 id(screen_dirty) = true;
           else:
-            - media_player.volume_down: yoto_player
+            - if:
+                condition:
+                  lambda: 'return id(hp_boost_pct) > 100;'
+                then:
+                  - lambda: |-
+                      id(hp_boost_pct) -= 10;
+                      id(overlay_type) = 1;
+                      id(overlay_until) = millis() + 2000;
+                      id(screen_dirty) = true;
+                  - script.execute: apply_hp_gain
+                else:
+                  - media_player.volume_down: yoto_player
   - id: knob_right
     pin_a: GPIO36
     pin_b: GPIO27
