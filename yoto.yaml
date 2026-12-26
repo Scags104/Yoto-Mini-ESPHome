@@ -213,7 +213,7 @@ external_components:
       type: local
       path: components
     components: [yoto_cr95hf, yoto_aw88194, yoto_battery, yoto_storage, yoto_menu, yoto_encoder]
-  - source: github://cociweb/a2dp-sink@54e644c1cc8d3acbb2b89432ab87a5cae30b68ac
+  - source: github://cociweb/a2dp-sink@691570c62c0a07f0bb7acee24fd4a7ffede6bd52
     components: [a2dp, a2dp_sink, a2dp_avrcp]
 
 uart:
