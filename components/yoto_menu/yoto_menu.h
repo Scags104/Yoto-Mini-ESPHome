@@ -42,7 +42,7 @@ struct Item {
   std::function<void()> action;  // run on select (empty = not selectable)
 };
 
-enum class Page : uint8_t { ROOT, BLUETOOTH, STORAGE, RADIO, RADIO_GENRE, SLEEP, SETTINGS, INFO, POWER, CONFIRM };
+enum class Page : uint8_t { ROOT, BLUETOOTH, STORAGE, LINK, RADIO, RADIO_GENRE, SLEEP, SETTINGS, INFO, POWER, CONFIRM };
 
 class Menu {
  public:
@@ -75,6 +75,12 @@ class Menu {
   std::function<void(bool)> set_hp_boost;
   std::function<bool()> night_auto;
   std::function<void(bool)> set_night_auto;
+  std::function<int()> card_removed;       // 0 Keep playing, 1 Pause, 2 Stop
+  std::function<void(int)> set_card_removed;
+  std::function<bool()> wifi_on;
+  std::function<void(bool)> set_wifi;
+  std::function<int()> card_mode;          // 0 Always local, 1 Only without Wi-Fi
+  std::function<void(int)> set_card_mode;
 
   // Colours used when drawing (set from the active theme before draw())
   void set_palette(Color fg, Color muted, Color highlight, Color dim) {
@@ -97,7 +103,14 @@ class Menu {
     this->stack_.clear();
     this->touch_();
   }
-  void close() { this->open_ = false; }
+  void close() {
+    this->open_ = false;
+    this->link_target_.clear();
+  }
+
+  // "Link a card": true while the menu waits for a card to be scanned
+  bool link_pending() const { return this->open_ && this->page_ == Page::LINK && !this->link_target_.empty(); }
+  const std::string &link_target() const { return this->link_target_; }
   void toggle() { this->open_ ? this->close() : this->open(); }
 
   void move(int delta) {
@@ -292,6 +305,8 @@ class Menu {
           return "Storage";
         return this->path_.substr(this->path_.rfind('/') + 1);
       }
+      case Page::LINK:
+        return "Link a card";
       case Page::RADIO:
         return "Radio";
       case Page::RADIO_GENRE:
@@ -396,6 +411,10 @@ class Menu {
                            this->close();
                          }});
           }
+          v.push_back({"> Link a card", "", [this, dir] {
+                         this->enter_(Page::LINK);
+                         this->link_target_ = dir;
+                       }});
         }
         for (const auto &e : this->entries_) {
           const std::string full = join_(dir, e.name);
@@ -411,6 +430,18 @@ class Menu {
             v.push_back({e.name, "", nullptr});  // shown, not playable
           }
         }
+        break;
+      }
+
+      case Page::LINK: {
+        const std::string &t = this->link_target_;
+        const std::string name = t == "/" ? std::string("Storage") : t.substr(t.rfind('/') + 1);
+        v.push_back({"Scan a card now", "", nullptr});
+        v.push_back({name, "", nullptr});
+        v.push_back({"Cancel", "", [this] {
+                       this->link_target_.clear();
+                       this->back();
+                     }});
         break;
       }
 
@@ -492,6 +523,29 @@ class Menu {
                        if (this->set_clock_style)
                          this->set_clock_style((cs + 1) % 3);
                      }});
+        const bool wf = !this->wifi_on || this->wifi_on();
+        v.push_back({"Wi-Fi", on_off_(wf), [this, wf] {
+                       if (!this->set_wifi)
+                         return;
+                       if (wf)
+                         this->confirm_("Turn Wi-Fi off?", "Yes, Wi-Fi off", [this] {
+                           this->set_wifi(false);
+                           this->back();
+                         });
+                       else
+                         this->set_wifi(true);
+                     }});
+        const int cm = this->card_mode ? this->card_mode() : 0;
+        v.push_back({"Offline cards", cm == 1 ? "No Wi-Fi only" : "Always", [this, cm] {
+                       if (this->set_card_mode)
+                         this->set_card_mode(cm == 1 ? 0 : 1);
+                     }});
+        static const char *const REMOVED[] = {"Keep playing", "Pause", "Stop"};
+        const int cr = this->card_removed ? this->card_removed() : 0;
+        v.push_back({"Card removed", REMOVED[(cr >= 0 && cr < 3) ? cr : 0], [this, cr] {
+                       if (this->set_card_removed)
+                         this->set_card_removed((cr + 1) % 3);
+                     }});
         const bool na = this->night_auto && this->night_auto();
         v.push_back({"Night mode", na ? "Auto" : "Off", [this, na] {
                        if (this->set_night_auto)
@@ -559,6 +613,7 @@ class Menu {
   Color hl_{Color(30, 90, 170)};
   Color dim_{Color(70, 70, 70)};
 
+  std::string link_target_;
   std::string confirm_title_, confirm_yes_;
   std::function<void()> confirm_action_;
 };

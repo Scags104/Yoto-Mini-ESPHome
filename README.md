@@ -22,6 +22,7 @@ and a colour screen – with no Yoto cloud account involved.
 - [Home Assistant integration](#home-assistant-integration)
 - [Built-in storage](#built-in-storage)
 - [Installation](#installation)
+- [Offline cards](#offline-cards)
 - [Headphone boost](#headphone-boost)
 - [Configuration notes](#configuration-notes)
 - [Troubleshooting](#troubleshooting)
@@ -47,6 +48,9 @@ and a colour screen – with no Yoto cloud account involved.
 
 ### Cards (NFC)
 - CR95HF reader driver (written for this project)
+- **Offline cards** – link a card to a storage folder, file or radio station in `cards.txt`
+  (or straight from the menu); it plays without Home Assistant or the internet
+- Optional **pause or stop when the card is removed**, like the stock Yoto
 - Card scans become **Home Assistant tag events** (for Node-RED or automations)
 - Card removal event, and an on-screen tick/cross from your automation (`show_result`)
 
@@ -83,7 +87,7 @@ and a colour screen – with no Yoto cloud account involved.
 - **Settings**: every device setting (display, sound, power, Bluetooth, …) – the same ones
   Home Assistant shows; new settings appear automatically
 - **Files**: file manager, plus an in-browser **text editor** for `.txt` files
-  (e.g. `stations.txt` via *Radio stations*)
+  (e.g. `stations.txt` via *Radio stations*, `cards.txt` via *Offline cards*)
 
 ### Built-in storage
 - eMMC mounted as FAT with long UTF-8 file names
@@ -195,12 +199,13 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 **right click = back**. Closes after 30 s without input.
 
 - **Bluetooth** – on/off, pair new device, Bluetooth when away
-- **Storage** – browse folders; *Resume* / *Play from start* / *Play this folder*; play a file
+- **Storage** – browse folders; *Resume* / *Play from start* / *Play this folder* /
+  *Link a card*; play a file
 - **Radio** – internet radio stations from `stations.txt`
 - **Toothbrush timer** – start the 2 min 15 s brushing timer
 - **Sleep timer** – Off, 15, 30, 45, 60 min
-- **Settings** – screen timeout, auto power-off, brightness, theme, clock style, night mode,
-  headphone boost
+- **Settings** – screen timeout, auto power-off, brightness, headphone boost, Wi-Fi,
+  offline cards, card removed, theme, clock style, night mode
 - **Info** – IP address, Wi-Fi signal, battery, charging, storage free, uptime, ESPHome version
 - **Power** – restart, power off (with confirmation)
 
@@ -213,7 +218,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | Idle | Large clock, AM/PM and date |
 | Playing / paused | Cover art (if any), title, artist or "Track N of M", "Paused" |
 | Volume change | Percentage and bar (amber past 100 % with headphone boost) |
-| Card scanned | Green tick; then your automation's tick/cross and message |
+| Card scanned | Green tick (with the name for offline cards); then your automation's tick/cross and message |
 | Bluetooth pairing | Bluetooth symbol, countdown |
 | Status bar | Headphones · Wi-Fi signal · Bluetooth · battery % · battery |
 
@@ -238,6 +243,8 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | Headphones | Binary sensor |
 | Headphone boost, Headphone boost level | Switch / number (110–200 %) |
 | Last tag | Text sensor |
+| Offline cards | Select (Always local / Only without Wi-Fi) |
+| Card removed | Select (Keep playing / Pause / Stop) |
 | IP address, Wi-Fi signal | Diagnostics |
 | Storage size, Storage free | Diagnostics (MB) |
 | Heap free, PSRAM free, Uptime | Diagnostics |
@@ -249,6 +256,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | --- | --- |
 | `tag_scanned` | Standard Home Assistant tag event (tag ID = card UID, e.g. `04-A1-B2-…`) |
 | `esphome.yoto_tag_removed` | `tag_id` |
+| `esphome.yoto_card_local` | `tag_id`, `name`, `media` – a card from `cards.txt` started playing locally |
 | `esphome.yoto_button` | `button`: `left`, `right`, `power`, `right_knob`; `action`: `press`, `long_press`, `next`, `previous` |
 | `esphome.yoto_power` | `action: power_off` |
 
@@ -278,6 +286,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 - **Toothbrush timer sounds:** the spoken cues are built into the firmware from
   `sounds/toothbrush/`; the background music goes on the storage as `/toothbrush/tb_music.mp3`
   (in `storage/toothbrush/` in this bundle).
+- **Offline cards:** `cards.txt` at the top level – see [Offline cards](#offline-cards).
 - **Radio stations:** upload `stations.txt` to the top level of the storage – one station per
   line as `Genre | Name | stream URL` (genres become submenus) or `Name | stream URL`
   (a starter file is in `storage/stations.txt` in this bundle).
@@ -360,6 +369,62 @@ enabled, so a bad update reverts automatically.
 - Adopt the device in Home Assistant's ESPHome integration and enable **"Allow the device to
   perform Home Assistant actions"**.
 - Enable the **Sendspin** provider in Music Assistant – the Yoto appears as a player.
+
+---
+
+## Offline cards
+
+Cards listed in `cards.txt` (top level of the storage) play straight from the Yoto, with no
+Home Assistant or internet needed (radio still needs Wi-Fi). Cards that aren't listed go to
+Home Assistant as before.
+
+The **Offline cards** setting (menu → Settings, admin page → Cards, or Home Assistant) picks
+when `cards.txt` is used:
+
+| Mode | On Wi-Fi | No Wi-Fi |
+| --- | --- | --- |
+| **Always local** (default) | Listed cards play locally; no tag event | Listed cards play locally |
+| **Only without Wi-Fi** | Every card goes to Home Assistant as a normal tag scan | Listed cards play locally |
+
+```
+# Card UID | Name | what to play
+04-A1-B2-C3-D4-E5-F6 | Gruffalo | /Stories/Gruffalo
+04-11-22-33-44-55-66 | Lullaby | /Music/Lullabies/01 Twinkle.mp3
+04-99-88-77-66-55-44 | Classic FM | radio: Classic FM
+04-12-34-56-78-9A-BC | My stream | https://example.com/stream.mp3
+```
+
+- **What to play:** a folder (plays as a playlist and resumes where it left off), a single
+  file, `radio: <name>` for a station in `stations.txt`, or a stream URL.
+- **Paths are written as they are**, spaces included: `/Main Folder/Sub Folder`. No quotes or
+  `\` escapes are needed (they're accepted and ignored if you add them). Upper/lower case
+  doesn't matter.
+- **Name** is optional (`UID | what to play` works too); it's shown on screen when the card
+  is scanned. UIDs match with or without dashes, in any case.
+- **Linking from the menu:** Storage → open a folder → *Link a card* → scan the card. The line
+  is added to `cards.txt` for you (scanning an already-linked card moves it to the new folder).
+- **Linking from the admin page:** *Offline cards* opens `cards.txt` in the editor. Scan a
+  card, press *Add last scanned card*, fill in the name and what to play, then *Save*.
+  The UID is also shown as **Last tag** in Home Assistant and on the Overview page.
+- **Card removed** (menu → Settings, admin page → Cards, or Home Assistant):
+  - *Keep playing* (default): nothing happens.
+  - *Pause*: pauses; putting the **same card** back resumes.
+  - *Stop*: full stop, like holding the left knob.
+
+  This works for Home Assistant cards too. It only applies to the card that started what's
+  playing: if you started something else from the menu or Bluetooth since, removing the card
+  does nothing.
+- When a listed card plays locally, it **doesn't** send the normal `tag_scanned` event, so Home Assistant or Node-RED
+  can't start something else over the local playback. Instead they send
+  `esphome.yoto_card_local` (`tag_id`, `name`, `media`) for logging, and update **Last tag**.
+  If a listed card's target is missing, the normal tag event is sent instead.
+- If a listed folder, file or station is missing, the screen shows **Not found** and the log
+  says which.
+- Cards are ignored while the toothbrush timer runs.
+- **Testing without Wi-Fi:** menu → Settings → **Wi-Fi** → Off (asks to confirm). Home
+  Assistant, the admin page and Music Assistant are unreachable until you turn it back on in the
+  same menu, or restart the Yoto (Wi-Fi is always on after a restart). With *Bluetooth when
+  away* on, Bluetooth switches on after 2 minutes without Wi-Fi, as it would away from home.
 
 ---
 

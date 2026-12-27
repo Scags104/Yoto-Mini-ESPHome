@@ -198,6 +198,194 @@ bool YotoStorage::load_stations(std::vector<Station> &out, size_t max_entries) c
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Offline cards (/cards.txt)
+
+static bool read_line(FILE *f, std::string &out) {
+  out.clear();
+  char buf[256];
+  while (fgets(buf, sizeof(buf), f) != nullptr) {
+    out += buf;
+    if (out.back() == '\n')
+      break;
+  }
+  if (out.empty())
+    return false;
+  while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+    out.pop_back();
+  return true;
+}
+
+static std::string norm_uid(const std::string &s) {
+  std::string o;
+  for (unsigned char c : s) {
+    if (isxdigit(c))
+      o += static_cast<char>(toupper(c));
+  }
+  return o;
+}
+
+static bool iequals(const std::string &a, const std::string &b) {
+  if (a.size() != b.size())
+    return false;
+  for (size_t i = 0; i < a.size(); i++) {
+    if (tolower(static_cast<unsigned char>(a[i])) != tolower(static_cast<unsigned char>(b[i])))
+      return false;
+  }
+  return true;
+}
+
+static bool istarts(const std::string &s, const char *prefix) {
+  const size_t n = strlen(prefix);
+  return s.size() >= n && iequals(s.substr(0, n), prefix);
+}
+
+struct CardLine {
+  std::string uid, name, target;
+};
+
+static bool parse_card_line(const std::string &raw, CardLine &c) {
+  const std::string l = trim(raw);
+  if (l.empty() || l[0] == '#')
+    return false;
+  const size_t a = l.find('|');
+  if (a == std::string::npos)
+    return false;
+  const size_t b = l.rfind('|');
+  c.uid = norm_uid(l.substr(0, a));
+  c.target = trim(l.substr(b + 1));
+  c.name = a == b ? "" : trim(l.substr(a + 1, b - a - 1));
+  // Be forgiving about shell-style paths: "/My Folder", '/My Folder' or /My\ Folder
+  std::string &t = c.target;
+  if (t.size() >= 2 && (t.front() == '"' || t.front() == '\'') && t.back() == t.front())
+    t = trim(t.substr(1, t.size() - 2));
+  if (!t.empty() && t[0] == '/') {
+    std::string u;
+    for (size_t i = 0; i < t.size(); i++) {
+      if (t[i] == '\\' && i + 1 < t.size() && t[i + 1] == ' ')
+        continue;
+      u += t[i];
+    }
+    t = u;
+  }
+  return !c.uid.empty() && !c.target.empty();
+}
+
+int YotoStorage::resolve_card(const std::string &uid, std::string &url, std::string &label) const {
+  url.clear();
+  label.clear();
+  if (!this->mounted_)
+    return 0;
+  const std::string want = norm_uid(uid);
+  if (want.empty())
+    return 0;
+  FILE *f = fopen((std::string(MOUNT_POINT) + "/cards.txt").c_str(), "r");
+  if (f == nullptr)
+    return 0;
+  std::string line;
+  CardLine c;
+  bool found = false;
+  while (read_line(f, line)) {
+    if (parse_card_line(line, c) && c.uid == want) {
+      found = true;
+      break;
+    }
+  }
+  fclose(f);
+  if (!found)
+    return 0;
+
+  const std::string &t = c.target;
+  if (t[0] == '/') {
+    std::string clean;
+    if (!sanitize(t, clean) || (!this->is_dir(clean) && !this->file_exists(clean))) {
+      label = c.name.empty() ? t : c.name;
+      return -1;
+    }
+    std::string base = clean.substr(clean.rfind('/') + 1);
+    const size_t dot = base.rfind('.');
+    if (!this->is_dir(clean) && dot != std::string::npos && dot > 0)
+      base = base.substr(0, dot);
+    label = !c.name.empty() ? c.name : (base.empty() ? std::string("Storage") : base);
+    url = "storage://" + clean;
+    return 1;
+  }
+  if (istarts(t, "http://") || istarts(t, "https://")) {
+    label = c.name.empty() ? std::string("Radio") : c.name;
+    url = "radio://" + label + "|" + t;
+    return 1;
+  }
+  if (istarts(t, "radio:")) {
+    const std::string name = trim(t.substr(6));
+    std::vector<Station> stations;
+    this->load_stations(stations);
+    for (const auto &st : stations) {
+      if (iequals(st.name, name)) {
+        label = c.name.empty() ? st.name : c.name;
+        url = "radio://" + st.name + "|" + st.url;
+        return 1;
+      }
+    }
+    label = name;
+    return -1;
+  }
+  label = t;
+  return -1;
+}
+
+int YotoStorage::link_card(const std::string &uid, const std::string &name, const std::string &target) {
+  if (!this->mounted_)
+    return 0;
+  const std::string want = norm_uid(uid);
+  if (want.empty())
+    return 0;
+  const std::string path = std::string(MOUNT_POINT) + "/cards.txt";
+  const std::string tmp = std::string(MOUNT_POINT) + "/cards.tmp";
+  std::vector<std::string> keep;
+  bool replaced = false;
+  FILE *f = fopen(path.c_str(), "r");
+  const bool existed = f != nullptr;
+  if (f != nullptr) {
+    std::string line;
+    CardLine c;
+    while (read_line(f, line)) {
+      if (parse_card_line(line, c) && c.uid == want) {
+        replaced = true;
+        continue;
+      }
+      keep.push_back(line);
+    }
+    fclose(f);
+    while (!keep.empty() && trim(keep.back()).empty())
+      keep.pop_back();
+  } else {
+    keep.push_back("# Card UID | Name | /folder, /file.mp3, radio: Station name, or a stream URL");
+  }
+  std::string clean_name;
+  for (char ch : name)
+    clean_name += (ch == '|' || ch == '\r' || ch == '\n') ? ' ' : ch;
+
+  FILE *o = fopen(tmp.c_str(), "w");
+  if (o == nullptr)
+    return 0;
+  for (const auto &l : keep)
+    fprintf(o, "%s\n", l.c_str());
+  fprintf(o, "%s | %s | %s\n", uid.c_str(), trim(clean_name).c_str(), target.c_str());
+  const bool ok = !ferror(o);
+  if (fclose(o) != 0 || !ok) {
+    unlink(tmp.c_str());
+    return 0;
+  }
+  if (existed)
+    unlink(path.c_str());
+  if (rename(tmp.c_str(), path.c_str()) != 0) {
+    ESP_LOGW(TAG, "Couldn't save cards.txt");
+    return 0;
+  }
+  ESP_LOGI(TAG, "cards.txt: %s %s -> %s", replaced ? "re-linked" : "linked", uid.c_str(), target.c_str());
+  return replaced ? 2 : 1;
+}
+
 std::string YotoStorage::url_encode_path(const std::string &s) {
   static const char *HEX = "0123456789ABCDEF";
   std::string out;

@@ -82,6 +82,17 @@ class YotoStorage : public PollingComponent {
   //   Name | URL             (no genre)
   bool load_stations(std::vector<Station> &out, size_t max_entries = 150) const;
 
+  // Offline cards: reads /cards.txt, one card per line, # = comment:
+  //   UID | Name | target     (or: UID | target)
+  // target: /folder or /file on the storage, "radio: Station name" from
+  // stations.txt, or an http(s) stream URL. UIDs match with or without dashes.
+  // Returns 1 (url/label set) when the card is listed and playable, -1 when it is
+  // listed but its target is missing (label set), 0 when it isn't listed.
+  int resolve_card(const std::string &uid, std::string &url, std::string &label) const;
+  // Adds the card's line, replacing any line for the same card.
+  // Returns 1 = added, 2 = replaced, 0 = failed.
+  int link_card(const std::string &uid, const std::string &name, const std::string &target);
+
   // Called (deferred to the main loop) when the web page asks to play a path
   void request_play(const std::string &rel);
 

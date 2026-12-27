@@ -79,10 +79,12 @@ const PAGES=[
  {id:'sound',grp:'Settings',name:'Sound',sub:'Volume',ic:'&#9834;',col:'#d9a23c',secs:[['Volume',['Volume']],['Headphones',['Headphone boost','Headphone boost level']]]},
  {id:'power',grp:'Settings',name:'Power & Battery',sub:'Charge limit, auto power-off',ic:'&#9889;',col:'#5aa26a',
   secs:[['Battery',['Charge limit']],['Power',['Auto power-off','Restart']]]},
+ {id:'cardset',grp:'Settings',name:'Cards',sub:'Offline cards, card removal',ic:'&#127183;',col:'#d07a4a',secs:[['Cards',['Offline cards','Card removed']]]},
  {id:'conn',grp:'Settings',name:'Bluetooth',sub:'Phone audio, away mode',ic:'&#8635;',col:'#5b8fd6',secs:[['Bluetooth',['Bluetooth','Bluetooth when away']]]},
  {id:'other',grp:'Settings',name:'Other',sub:'Everything else',ic:'&#8943;',col:'#8a7fd1'},
  {id:'files',grp:'Storage',name:'Files',sub:'Browse, upload, play',ic:'&#128193;',col:'#4f9d98'},
  {id:'radio',grp:'Storage',name:'Radio stations',sub:'Edit stations.txt',ic:'&#128251;',col:'#c76a9a'},
+ {id:'cards',grp:'Storage',name:'Offline cards',sub:'Edit cards.txt',ic:'&#127183;',col:'#d07a4a'},
 ];
 const DESC={
  'Screen':'Backlight on/off and brightness.',
@@ -98,6 +100,8 @@ const DESC={
  'Auto power-off':'Power off after this many idle minutes on battery (0 = never).',
  'Restart':'Restart the Yoto.',
  'Bluetooth':'Let a phone stream audio to the Yoto.',
+ 'Offline cards':'Always local: cards in cards.txt always play from the Yoto. Only without Wi-Fi: on Wi-Fi every card goes to Home Assistant; cards.txt is used only when Wi-Fi is down.',
+ 'Card removed':'What happens when you take out the card that started playback. Pause resumes when the same card goes back in.',
  'Bluetooth when away':'Turn Bluetooth on automatically when home Wi-Fi is gone.',
 };
 const OVERVIEW=['Battery','Charging state','Wi-Fi signal','IP address','Storage free','Uptime','Headphones','Bluetooth connected','Last tag','Battery voltage'];
@@ -108,10 +112,10 @@ function navInit(){let h='',g='';for(const p of PAGES){if(p.grp!==g){g=p.grp;h+=
  $('#nav').innerHTML=h;document.querySelectorAll('.nav').forEach(a=>a.onclick=()=>go(a.dataset.id));}
 function go(id){page=id;editPath=null;document.querySelectorAll('.nav').forEach(a=>a.classList.toggle('on',a.dataset.id===id));
  const p=PAGES.find(x=>x.id===id);$('#title').innerHTML=`<span class="ic" style="background:${p.col}33;color:${p.col}">${p.ic}</span>${p.name}`;st('');
- if(id==='files')loadDir(cur);else if(id==='radio')openEditor('/stations.txt');else render();}
+ if(id==='files')loadDir(cur);else if(id==='radio')openEditor('/stations.txt');else if(id==='cards')openEditor('/cards.txt');else render();}
 async function load(){try{const r=await fetch('/api/settings',{cache:'no-store'});if(!r.ok)throw r.status;data=await r.json();
  $('#dev').textContent=data.device||'Yoto';$('#foot').textContent='Connected · '+(data.device||'');
- const a=document.activeElement;if(['overview','display','sound','power','conn','other'].includes(page)&&!(a&&['INPUT','SELECT'].includes(a.tagName)))render();}catch(e){st('Could not load settings ('+e+')')}}
+ const a=document.activeElement;if(['overview','display','sound','power','cardset','conn','other'].includes(page)&&!(a&&['INPUT','SELECT'].includes(a.tagName)))render();}catch(e){st('Could not load settings ('+e+')')}}
 const S=n=>data&&data.settings.find(s=>s.n===n);
 function ctl(s){const id='c'+Math.random().toString(36).slice(2,8),d=DESC[s.n]||'';
  if(s.t==='switch')return `<div class="row"><div class="lbl"><b>${esc(s.n)}</b><small>${d}</small></div><label class="sw"><input type="checkbox" ${s.v?'checked':''} onchange="setv('switch',${q(s.n)},this.checked?1:0)"><span></span></label></div>`;
@@ -160,10 +164,15 @@ async function upload(e){const f=[...e.target.files];for(let i=0;i<f.length;i++)
 // ---- Text editor ----
 async function openEditor(path){editPath=path;$('#title').innerHTML='&#9998; Edit '+esc(path);
  let txt='';try{const r=await fetch('/file'+enc(path),{cache:'no-store'});if(r.ok)txt=await r.text();else if(path==='/stations.txt')
-  txt='# Genre | Name | stream URL   (or: Name | stream URL)\n# MP3 streams work best; .m3u and .pls links also work.\n\n';}catch(e){}
- const back=page==='radio'?'':`<button class="btn" onclick="loadDir(cur)">Back to files</button>`;
- $('#view').innerHTML=`<div class="bar"><button class="btn pri" onclick="saveEditor()">Save</button>${back}</div><textarea id="ed" spellcheck="false"></textarea>`;
- $('#ed').value=txt;st(path==='/stations.txt'?'One station per line: Genre | Name | URL':'');}
+  txt='# Genre | Name | stream URL   (or: Name | stream URL)\n# MP3 streams work best; .m3u and .pls links also work.\n\n';
+  else if(path==='/cards.txt')txt='# Card UID | Name | /folder, /file.mp3, radio: Station name, or a stream URL\n\n';}catch(e){}
+ const isCards=path==='/cards.txt',back=(page==='radio'||page==='cards')?'':`<button class="btn" onclick="loadDir(cur)">Back to files</button>`;
+ const add=isCards?`<button class="btn" onclick="addCard()">Add last scanned card</button>`:'';
+ $('#view').innerHTML=`<div class="bar"><button class="btn pri" onclick="saveEditor()">Save</button>${add}${back}</div><textarea id="ed" spellcheck="false"></textarea>`;
+ $('#ed').value=txt;st(path==='/stations.txt'?'One station per line: Genre | Name | URL':isCards?'One card per line: UID | Name | what to play. Scan a card, then use Add last scanned card.':'');}
+function addCard(){const t=data&&data.status.find(x=>x.n==='Last tag');const uid=t&&t.v;if(!uid||uid==='unknown'){st('Scan a card first');return}
+ const ed=$('#ed');if(ed.value.includes(uid)){st(uid+' is already in the list');return}
+ ed.value=ed.value.replace(/\s*$/,'\n')+uid+' | Name | /folder\n';ed.focus();st('Added '+uid+' – fill in the name and what to play, then Save');}
 async function saveEditor(){const t=$('#ed').value;if(t.length>65536){st('Too large (64 KB max)');return}
  st('Saving…');try{await putFile(new Blob([t],{type:'text/plain'}),editPath);st('Saved '+editPath)}catch(e){st('Save failed: '+e)}}
 

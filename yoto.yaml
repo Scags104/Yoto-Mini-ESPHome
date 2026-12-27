@@ -25,9 +25,13 @@ esphome:
             return id(storage).load_stations(out);
           };
           m.play_radio = [](const std::string &name, const std::string &url) {
+            id(card_session) = "";
+            id(card_paused) = false;
             id(yoto_player).make_call().set_media_url("radio://" + name + "|" + url).perform();
           };
           m.play_storage = [](const std::string &p) {
+            id(card_session) = "";
+            id(card_paused) = false;
             id(yoto_player).make_call().set_media_url("storage://" + p).perform();
           };
           m.stop_playback = []() {
@@ -51,6 +55,18 @@ esphome:
           m.set_clock_style = [](int i) { auto c = id(clock_style_select).make_call(); c.set_index(i); c.perform(); };
           m.hp_boost = []() { return id(hp_boost).state; };
           m.set_hp_boost = [](bool on) { if (on) id(hp_boost).turn_on(); else id(hp_boost).turn_off(); };
+          m.card_removed = []() {
+            auto i = id(card_removed_action).active_index();
+            return i.has_value() ? (int) *i : 0;
+          };
+          m.set_card_removed = [](int i) { auto c = id(card_removed_action).make_call(); c.set_index(i); c.perform(); };
+          m.card_mode = []() {
+            auto i = id(card_mode_select).active_index();
+            return i.has_value() ? (int) *i : 0;
+          };
+          m.set_card_mode = [](int i) { auto c = id(card_mode_select).make_call(); c.set_index(i); c.perform(); };
+          m.wifi_on = []() { return id(wifi_switch).state; };
+          m.set_wifi = [](bool on) { if (on) id(wifi_switch).turn_on(); else id(wifi_switch).turn_off(); };
           m.night_auto = []() { return id(night_auto).state; };
           m.set_night_auto = [](bool on) { if (on) id(night_auto).turn_on(); else id(night_auto).turn_off(); };
           m.restart = []() { App.safe_reboot(); };
@@ -63,7 +79,7 @@ esphome:
               snprintf(buf, sizeof(buf), "%d dBm", (int) wifi::global_wifi_component->wifi_rssi());
               v.push_back({"Wi-Fi", buf});
             } else {
-              v.push_back({"Wi-Fi", "Offline"});
+              v.push_back({"Wi-Fi", id(wifi_switch).state ? "Offline" : "Off"});
             }
             const int lvl = id(battery).get_level();
             if (lvl >= 0) snprintf(buf, sizeof(buf), "%d%%", lvl); else snprintf(buf, sizeof(buf), "-");
@@ -143,6 +159,23 @@ pca6416a:
     address: 0x20
 
 switch:
+  - platform: template
+    id: wifi_switch
+    name: "Wi-Fi"
+    internal: true
+    optimistic: true
+    restore_mode: ALWAYS_ON
+    turn_on_action:
+      - if:
+          condition:
+            not:
+              wifi.enabled:
+          then:
+            - logger.log: "Wi-Fi on"
+            - wifi.enable:
+    turn_off_action:
+      - logger.log: "Wi-Fi off until turned back on in the menu or the next restart"
+      - wifi.disable:
   - platform: template
     id: hp_boost
     name: "Headphone boost"
@@ -246,21 +279,21 @@ yoto_cr95hf:
     then:
       - script.execute: { id: chime, sound: snd_card }
       - script.execute: wake_screen
-      - lambda: |-
-          id(overlay_type) = 2;
-          id(overlay_text) = "";
-          id(overlay_until) = millis() + 2000;
-      - component.update: screen
-      - homeassistant.tag_scanned: !lambda 'return x;'
       - text_sensor.template.publish:
           id: last_tag
           state: !lambda 'return x;'
+      - script.execute:
+          id: card_scanned
+          uid: !lambda 'return x;'
   on_tag_removed:
     then:
       - homeassistant.event:
           event: esphome.yoto_tag_removed
           data:
             tag_id: !lambda 'return x;'
+      - script.execute:
+          id: card_removed
+          uid: !lambda 'return x;'
 
 text_sensor:
   - platform: wifi_info
@@ -388,6 +421,9 @@ binary_sensor:
     id: bt_connected
     name: "Bluetooth connected"
     on_press:
+      - lambda: |-
+          id(card_session) = "";
+          id(card_paused) = false;
       - media_player.play_media:
           id: yoto_player
           media_url: "a2dp://stream"
@@ -840,6 +876,113 @@ script:
       - media_player.stop: yoto_player
       - lambda: 'id(overlay_type) = 0;'
       - component.update: screen
+  - id: card_scanned
+    mode: queued
+    parameters:
+      uid: string
+    then:
+      - lambda: |-
+          id(card_send_ha) = true;
+          id(card_local_url) = "";
+          id(overlay_type) = 2;
+          id(overlay_text) = "";
+          id(overlay_until) = millis() + 2000;
+          auto &m = yoto_menu::menu;
+          if (m.link_pending()) {
+            const std::string target = m.link_target();
+            const std::string name = target == "/" ? std::string("Storage") : target.substr(target.rfind('/') + 1);
+            const int r = id(storage).link_card(uid, name, target);
+            m.close();
+            id(card_send_ha) = false;
+            id(overlay_type) = r ? 2 : 3;
+            id(overlay_text) = r == 2 ? "Card re-linked" : (r == 1 ? "Card linked" : "Couldn't save");
+            id(overlay_until) = millis() + 3000;
+            return;
+          }
+          if (id(card_paused) && uid == id(card_session)) {
+            id(card_paused) = false;
+            const auto sst = id(storage_source).get_state();
+            if (id(card_paused_src) == 1 && (sst == media_source::MediaSourceState::PAUSED ||
+                                             sst == media_source::MediaSourceState::PLAYING)) {
+              if (sst == media_source::MediaSourceState::PAUSED)
+                id(yoto_player).make_call().set_command(media_player::MEDIA_PLAYER_COMMAND_PLAY).perform();
+              id(card_send_ha) = false;
+              ESP_LOGI("yoto_cards", "Card %s back: resuming", uid.c_str());
+              return;
+            }
+            if (id(card_paused_src) == 2 && !id(bt_connected).state) {
+              if (id(yoto_player).state != media_player::MEDIA_PLAYER_STATE_PLAYING)
+                id(sendspin_hub)->send_client_command(::sendspin::SendspinControllerCommand::PLAY);
+              id(card_send_ha) = false;
+              ESP_LOGI("yoto_cards", "Card %s back: resuming Music Assistant", uid.c_str());
+              return;
+            }
+          }
+          id(card_session) = uid;
+          id(card_paused) = false;
+          if (id(tb_active)) return;
+          const auto mode = id(card_mode_select).active_index();
+          if (mode.has_value() && *mode == 1 && wifi::global_wifi_component->is_connected()) {
+            ESP_LOGI("yoto_cards", "Card %s: on Wi-Fi, sending to Home Assistant", uid.c_str());
+            return;
+          }
+          std::string url, label;
+          const int r = id(storage).resolve_card(uid, url, label);
+          if (r == 1) {
+            ESP_LOGI("yoto_cards", "Card %s: playing %s", uid.c_str(), url.c_str());
+            id(card_send_ha) = false;
+            id(card_local_url) = url;
+            id(card_local_name) = label;
+            id(overlay_text) = label;
+            id(overlay_until) = millis() + 3000;
+            id(yoto_player).make_call().set_media_url(url).perform();
+          } else if (r == -1) {
+            ESP_LOGW("yoto_cards", "Card %s is in cards.txt, but %s wasn't found", uid.c_str(), label.c_str());
+            id(overlay_type) = 3;
+            id(overlay_text) = "Not found";
+            id(overlay_until) = millis() + 3000;
+          }
+      - component.update: screen
+      - if:
+          condition:
+            lambda: 'return id(card_send_ha);'
+          then:
+            - homeassistant.tag_scanned: !lambda 'return uid;'
+      - if:
+          condition:
+            lambda: 'return !id(card_local_url).empty();'
+          then:
+            - homeassistant.event:
+                event: esphome.yoto_card_local
+                data:
+                  tag_id: !lambda 'return uid;'
+                  name: !lambda 'return id(card_local_name);'
+                  media: !lambda 'return id(card_local_url);'
+  - id: card_removed
+    mode: queued
+    parameters:
+      uid: string
+    then:
+      - lambda: |-
+          if (uid != id(card_session) || id(tb_active) || id(card_paused)) return;
+          const auto i = id(card_removed_action).active_index();
+          const int act = i.has_value() ? (int) *i : 0;
+          if (act == 1) {
+            if (id(storage_source).get_state() == media_source::MediaSourceState::PLAYING) {
+              id(yoto_player).make_call().set_command(media_player::MEDIA_PLAYER_COMMAND_PAUSE).perform();
+              id(card_paused) = true;
+              id(card_paused_src) = 1;
+            } else if (id(yoto_player).state == media_player::MEDIA_PLAYER_STATE_PLAYING && !id(bt_connected).state) {
+              id(sendspin_hub)->send_client_command(::sendspin::SendspinControllerCommand::PAUSE);
+              id(card_paused) = true;
+              id(card_paused_src) = 2;
+            }
+            if (id(card_paused)) ESP_LOGI("yoto_cards", "Card %s removed: paused", uid.c_str());
+          } else if (act == 2) {
+            ESP_LOGI("yoto_cards", "Card %s removed: stopping", uid.c_str());
+            id(card_session) = "";
+            id(full_stop).execute();
+          }
   - id: chord_reset
     mode: restart
     then:
@@ -1020,11 +1163,47 @@ globals:
   - id: last_src
     type: int
     initial_value: '0'
+  - id: card_session
+    type: std::string
+    initial_value: '""'
+  - id: card_paused
+    type: bool
+    initial_value: 'false'
+  - id: card_paused_src
+    type: int
+    initial_value: '0'
+  - id: card_send_ha
+    type: bool
+    initial_value: 'true'
+  - id: card_local_url
+    type: std::string
+    initial_value: '""'
+  - id: card_local_name
+    type: std::string
+    initial_value: '""'
   - id: last_touch
     type: uint32_t
     initial_value: '0'
 
 select:
+  - platform: template
+    id: card_mode_select
+    name: "Offline cards"
+    icon: mdi:card-account-details-outline
+    options: ["Always local", "Only without Wi-Fi"]
+    initial_option: "Always local"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: card_removed_action
+    name: "Card removed"
+    icon: mdi:card-off-outline
+    options: ["Keep playing", "Pause", "Stop"]
+    initial_option: "Keep playing"
+    optimistic: true
+    restore_value: true
+    entity_category: config
   - platform: template
     id: theme_select
     name: "Theme"
