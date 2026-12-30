@@ -117,6 +117,7 @@ logger:
   level: DEBUG
 
 api:
+  reboot_timeout: 0s
   encryption:
     key: !secret yoto_key
   actions:
@@ -145,6 +146,7 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  reboot_timeout: 0s
 
 safe_mode:
 

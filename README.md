@@ -473,6 +473,7 @@ Please mind young ears: 200 % is a big jump over the normal maximum.
 | Opus stutters | Known limitation – convert to MP3. |
 | Knob turns the wrong way | Add `invert: true` to that knob under `yoto_encoder`. |
 | Strange behaviour after config changes | ESPHome dashboard → **Clean Build Files**, then Install. |
+| Reboots every ~15 minutes when offline | Fixed: ESPHome restarts a device by default after 15 minutes without Wi-Fi or Home Assistant; both timeouts are now off (`reboot_timeout: 0s`). |
 | Playback glitchy right after an update | Reboot once; check Wi-Fi signal (better than about -70 dBm). |
 | A setting's new range doesn't show after an update | The device is still on the old build – Clean Build Files, reinstall, and check the compile time on the HA device page. |
 
