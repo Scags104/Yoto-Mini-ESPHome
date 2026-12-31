@@ -384,6 +384,19 @@ ESPHome checks GitHub for changes at most once a day (`refresh: 1d`). To pick up
 straight away, install once with `refresh: always`.
 To run more than one Yoto, give each its own file with a different `name`.
 
+**Time zone:** the clock uses the time zone ESPHome detects on the machine that builds the
+firmware. Home Assistant corrects it once connected, but offline the Yoto falls back to it – so
+if your ESPHome runs in Docker without a `TZ` setting, the offline clock shows UTC. Either set
+`TZ` for the ESPHome container (e.g. `TZ=America/New_York`) or add this to your `yoto.yaml`:
+
+```yaml
+time:
+  - id: !extend rtc
+    timezone: America/New_York
+  - id: !extend ha_time
+    timezone: America/New_York
+```
+
 #### Amp files
 
 The speaker amp (AW88194) needs two stock Yoto files: `factory_aw88194_fw.bin` (2036 bytes)
@@ -588,6 +601,7 @@ users will) and publishes the GitHub release with the changelog section as its n
 | Opus stutters | Known limitation – convert to MP3. |
 | Knob turns the wrong way | Add `invert: true` to that knob under `yoto_encoder`. |
 | Strange behaviour after config changes | ESPHome dashboard → **Clean Build Files**, then Install. |
+| Clock shows UTC (offline, or just after starting) | Set your time zone – see *Time zone* under [Set up the ESPHome config](#3-set-up-the-esphome-config). |
 | Reboots every ~15 minutes when offline | Fixed: ESPHome restarts a device by default after 15 minutes without Wi-Fi or Home Assistant; both timeouts are now off (`reboot_timeout: 0s`). |
 | Playback glitchy right after an update | Reboot once; check Wi-Fi signal (better than about -70 dBm). |
 | A setting's new range doesn't show after an update | The device is still on the old build – Clean Build Files, reinstall, and check the compile time on the HA device page. |

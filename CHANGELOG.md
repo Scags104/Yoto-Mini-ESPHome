@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.4
+
+- The start-up screen is back. It was being skipped because its timer started before the
+  backlight came on; it now starts when the screen is actually lit, and stays up until Home
+  Assistant has sent the time (or 15 seconds offline), so the clock no longer flashes UTC first.
+- README: how to set the time zone, so the clock is right when offline too.
+
+**Check after updating:** if your ESPHome runs in Docker without a `TZ` setting, set your time
+zone (README → *Set up the ESPHome config* → *Time zone*).
+
 ## v1.0.3
 
 - The menu's **Info** page shows the installed firmware version (e.g. *Firmware 1.0.3*).

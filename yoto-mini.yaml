@@ -1634,12 +1634,12 @@ display:
       it.fill(BLACK);
       if (!id(splash_done)) {
         static uint32_t splash_start = 0;
-        if (splash_start == 0) splash_start = millis() | 1;
-        const uint32_t shown = millis() - splash_start;
-        ESPTime st = id(ha_time).now();
-        if (!st.is_valid()) st = id(rtc).now();
-        const bool ready = api::global_api_server->is_connected() && st.is_valid();
-        if ((ready && shown > 3000) || shown > 15000) {
+        if (splash_start == 0 && id(backlight).current_values.is_on() &&
+            id(backlight).current_values.get_brightness() > 0.05f)
+          splash_start = millis() | 1;
+        const uint32_t shown = splash_start ? millis() - splash_start : 0;
+        const bool ready = api::global_api_server->is_connected() && id(ha_time).now().is_valid();
+        if ((ready && shown > 3000) || shown > 15000 || millis() > 30000) {
           id(splash_done) = true;
         } else {
           it.filled_circle(120, 100, 52, BLUE);
