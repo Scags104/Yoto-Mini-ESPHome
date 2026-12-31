@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.5
+
+- The example `yoto.yaml` now sets the time zone (`timezone:` under `time:`), so the clock is
+  right offline and straight after starting.
+
+**Do after updating:** add the `time:` block from the README (*Set up the ESPHome config*) to
+your `yoto.yaml`, with your own time zone. Without it the Yoto uses the time zone of the machine
+that builds it, which is UTC in a default Docker setup.
+
 ## v1.0.4
 
 - The start-up screen is back. It was being skipped because its timer started before the

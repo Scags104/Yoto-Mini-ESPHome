@@ -20,3 +20,9 @@ api:
 yoto_storage:
   username: !secret yoto_admin_user
   password: !secret yoto_admin_password
+
+time:
+  - id: !extend rtc
+    timezone: America/New_York
+  - id: !extend ha_time
+    timezone: America/New_York
