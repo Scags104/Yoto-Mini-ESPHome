@@ -1,0 +1,5 @@
+secrets.yaml
+.esphome/
+__pycache__/
+*.pyc
+factory_aw88194_*.bin

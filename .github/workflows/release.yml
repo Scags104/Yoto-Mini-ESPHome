@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  ESPHOME_VERSION: "2026.12.2"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install ESPHome
+        run: pip install "esphome==${ESPHOME_VERSION}"
+      - name: Check the tag is pinned
+        run: |
+          grep -q "@${GITHUB_REF_NAME}$" yoto-mini.yaml
+          grep -q "ref: ${GITHUB_REF_NAME}$" yoto.yaml
+      - name: Placeholder secrets
+        run: |
+          cat > secrets.yaml <<'S'
+          wifi_ssid: "ci"
+          wifi_password: "ci-password"
+          yoto_key: "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+          yoto_admin_user: "admin"
+          yoto_admin_password: "ci-password"
+          S
+      - name: Build the released config from GitHub, as users will
+        run: |
+          mkdir user && cp yoto.yaml secrets.yaml user/
+          cd user && esphome compile yoto.yaml
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v t="## ${GITHUB_REF_NAME}" '$0==t{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag

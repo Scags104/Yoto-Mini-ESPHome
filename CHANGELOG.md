@@ -1,0 +1,27 @@
+# Changelog
+
+## v1.0.0
+
+First packaged release. Your `yoto.yaml` is now a short file that loads everything from this
+repository at a release tag – see *Set up the ESPHome config* in the README.
+
+**Moving an existing install to the package**
+
+1. Replace your `yoto.yaml` with the short one from the README (keep your `secrets.yaml`).
+2. Delete the local `components/`, `sounds/` and `images/` folders and the two amp `.bin`
+   files – the build now downloads them.
+3. Install once over Wi-Fi as usual. The device keeps its name, entities and settings.
+
+**New since the last unpackaged version**
+
+- Amp files are downloaded from Open Yoto at build time (pinned and checked), so there are no
+  files to source by hand. Local files still work as an override.
+- Home Assistant shows the installed firmware version.
+- No more 15-minute reboots when offline (Wi-Fi and API reboot timeouts off).
+
+**Included**
+
+Offline cards (`cards.txt`, linking from the menu, pause/stop on removal, Always local / Only
+without Wi-Fi), Wi-Fi on/off in the menu, headphone boost up to 200 %, toothbrush timer,
+built-in storage with admin page, radio, Music Assistant (Sendspin), Bluetooth, on-device
+menu, and battery/charge limit.

@@ -25,6 +25,7 @@ and a colour screen – with no Yoto cloud account involved.
 - [Offline cards](#offline-cards)
 - [Headphone boost](#headphone-boost)
 - [Configuration notes](#configuration-notes)
+- [Development and releases](#development-and-releases)
 - [Troubleshooting](#troubleshooting)
 - [Restoring the stock firmware](#restoring-the-stock-firmware)
 - [Credits](#credits)
@@ -301,8 +302,8 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 - A **3.3 V** USB-to-serial adapter, fine wire / pogo pin, soldering iron, multimeter
 - ESPHome **2026.11.0** or newer (enforced by `min_version`), and `esptool` v5 (`pipx install esptool`)
 - Music Assistant **2.10.7** or newer (Sendspin encryption, required by ESPHome 2026.10)
-- The two stock amp DSP files from Open Yoto (`firmware/components/aw88194/`):
-  `factory_aw88194_fw.bin` (2036 bytes) and `factory_aw88194_cfg_rev04.bin` (924 bytes)
+- Internet access for the ESPHome build: the two stock amp files are downloaded
+  automatically (see [Amp files](#amp-files))
 
 ### 1. Connect serial and enter download mode
 
@@ -328,23 +329,66 @@ esptool --chip esp32 --port /dev/ttyUSB0 --baud 115200 --before no-reset --after
 
 The file must be exactly 8 388 608 bytes. **Keep it safe** – it's your way back to stock.
 
-### 3. Set up the ESPHome config folder
+### 3. Set up the ESPHome config
 
-```
-yoto.yaml                     the device configuration
-secrets.yaml                  wifi_ssid, wifi_password, yoto_key, yoto_admin_user, yoto_admin_password
-components/
-  yoto_aw88194/               + the two amp .bin files
-  yoto_battery/
-  yoto_cr95hf/
-  yoto_encoder/
-  yoto_menu/
-  yoto_storage/
-sounds/                       chime WAV files
-images/                       toothbrush timer mouth pictures (tb_mouth_0..4.png)
+The firmware is an ESPHome **remote package**: your config is a short file that pulls
+everything else from this repository at a release tag. Nothing else needs downloading – the
+components, sounds, pictures, fonts and amp files are all fetched by the build.
+
+In your ESPHome config folder, create two files:
+
+**`yoto.yaml`** – copy [`yoto.yaml`](yoto.yaml) from this repo:
+
+```yaml
+substitutions:
+  name: yoto
+  friendly_name: yoto
+
+packages:
+  yoto:
+    url: https://github.com/Scags104/Yoto-Mini-ESPHome
+    ref: v1.0.0
+    files: [yoto-mini.yaml]
+    refresh: 1d
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret yoto_key
+
+yoto_storage:
+  username: !secret yoto_admin_user
+  password: !secret yoto_admin_password
 ```
 
-`yoto_key` is a 32-byte base64 key: `openssl rand -base64 32`.
+**`secrets.yaml`** – from [`secrets.example.yaml`](secrets.example.yaml): your Wi-Fi, an API
+key (`openssl rand -base64 32`) and a username/password for the admin page.
+
+`ref:` is the release you're on – see [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases).
+To run more than one Yoto, give each its own file with a different `name`.
+
+#### Amp files
+
+The speaker amp (AW88194) needs two stock Yoto files: `factory_aw88194_fw.bin` (2036 bytes)
+and `factory_aw88194_cfg_rev04.bin` (924 bytes). They aren't part of this project. Instead,
+the build downloads them from [Open Yoto](https://github.com/tensorfish/open-yoto)
+(`firmware/components/aw88194/`), pinned to one commit and checked against the known stock
+files, and caches them – so there's nothing to do.
+
+If the download isn't possible (offline build, or the files ever move), download the two
+files yourself, put them next to `yoto.yaml`, and point the amp at them:
+
+```yaml
+yoto_aw88194:
+  firmware: factory_aw88194_fw.bin
+  dsp_config: factory_aw88194_cfg_rev04.bin
+```
+
+If either file is missing, the wrong size or doesn't match, the build stops straight away
+with a message saying which file and how to fix it.
 
 ### 4. First flash (serial)
 
@@ -361,8 +405,22 @@ Release GPIO0/GPIO2 and tap EN to boot.
 
 ### 5. Every update after that
 
-Over Wi-Fi from the ESPHome dashboard (**Install → Wirelessly**). Bootloader rollback is
-enabled, so a bad update reverts automatically.
+1. Check the [release notes](https://github.com/Scags104/Yoto-Mini-ESPHome/releases) for
+   anything to do before or after updating.
+2. Change `ref:` in your `yoto.yaml` to the new version (e.g. `ref: v1.1.0`).
+3. Install over Wi-Fi from the ESPHome dashboard (**Install → Wirelessly**). Bootloader
+   rollback is enabled, so a bad update reverts automatically.
+
+The Home Assistant device page shows the installed version (e.g. *Firmware: 1.1.0*).
+Settings, saved values and the storage contents are kept across updates.
+
+**Customising:** anything in your `yoto.yaml` is merged over the package, so you can change or
+add to any part of it without forking – e.g. a different log level:
+
+```yaml
+logger:
+  level: INFO
+```
 
 ### 6. Home Assistant & Music Assistant
 
@@ -457,7 +515,47 @@ Please mind young ears: 200 % is a big jump over the normal maximum.
 - **Charge limit** only switches charging off/on (5-point hysteresis); it never changes the
   charge voltage.
 - **Sendspin artwork** is configured and will display once Music Assistant sends artwork.
-- Fonts are downloaded from Google Fonts at build time.
+- Fonts are downloaded from Google Fonts at build time; components, sounds, pictures and the
+  amp files from GitHub. The first build needs internet; later builds use ESPHome's cache.
+
+---
+
+## Development and releases
+
+### Repository layout
+
+```
+yoto-mini.yaml       the package – the whole device config
+yoto.yaml            the short config users copy (points at the latest release)
+dev.yaml             for working on the repo: same package, local components and files
+secrets.example.yaml
+components/          custom components (loaded from git at the release tag)
+sounds/ images/      chimes, toothbrush cues and pictures (downloaded at the release tag)
+storage/             example files for the Yoto's storage (stations.txt, toothbrush music)
+CHANGELOG.md
+release.sh
+```
+
+### Working on it
+
+Clone the repo, add a `secrets.yaml` (it's git-ignored), and build **`dev.yaml`**. It uses the
+same `yoto-mini.yaml` but takes the components, sounds and pictures from your clone, so changes
+can be tested before they're pushed. Copy or link the clone into your ESPHome config folder (or
+point the dashboard at it) and install `dev.yaml` as usual.
+
+Every push and pull request is checked by GitHub Actions: the config is validated and the full
+firmware compiled.
+
+### Making a release
+
+1. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md` (what changed, and anything users
+   must do) and commit it.
+2. Run `./release.sh X.Y.Z` on `main`. It pins the package to `vX.Y.Z`, bumps the `ref:` in
+   `yoto.yaml`, commits, tags, then sets `main` back to development.
+3. Push: `git push origin main vX.Y.Z`.
+
+The tag triggers a workflow that checks the released config builds straight from GitHub (as
+users will) and publishes the GitHub release with the changelog section as its notes.
 
 ---
 
@@ -508,5 +606,5 @@ The eMMC contents are not part of the flash backup.
 
 Not affiliated with or endorsed by Yoto. Opening the device and replacing its firmware voids
 the warranty and is done at your own risk. The stock amp DSP files are Yoto's data and are
-**not included** – obtain them yourself and don't redistribute them. Back up your stock
+**not included** – each build downloads them from Open Yoto; don't redistribute them. Back up your stock
 firmware before flashing.

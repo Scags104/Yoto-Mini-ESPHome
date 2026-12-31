@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ESPHOME_VERSION: "2026.12.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .esphome
+          key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('yoto-mini.yaml') }}
+          restore-keys: esphome-${{ env.ESPHOME_VERSION }}-
+      - name: Install ESPHome
+        run: pip install "esphome==${ESPHOME_VERSION}"
+      - name: Placeholder secrets
+        run: |
+          cat > secrets.yaml <<'S'
+          wifi_ssid: "ci"
+          wifi_password: "ci-password"
+          yoto_key: "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+          yoto_admin_user: "admin"
+          yoto_admin_password: "ci-password"
+          S
+      - name: Validate
+        run: esphome config dev.yaml > /dev/null
+      - name: Compile
+        run: esphome compile dev.yaml
