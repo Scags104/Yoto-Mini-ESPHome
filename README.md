@@ -347,7 +347,7 @@ substitutions:
 packages:
   yoto:
     url: https://github.com/Scags104/Yoto-Mini-ESPHome
-    ref: v1.0.0
+    ref: stable
     files: [yoto-mini.yaml]
     refresh: 1d
 
@@ -371,8 +371,8 @@ key (`openssl rand -base64 32`) and a username/password for the admin page.
 
 | `ref:` | You get |
 | --- | --- |
+| `stable` (default) | The newest release, every time you install. |
 | `v1.0.1` (a release tag) | That version, until you change it. See [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases). |
-| `stable` | The newest release, every time you install. |
 | `main` | The development version: untested changes, shown as version `dev`. |
 
 ESPHome checks GitHub for changes at most once a day (`refresh: 1d`). To pick up a release
@@ -416,8 +416,8 @@ Release GPIO0/GPIO2 and tap EN to boot.
 
 1. Check the [release notes](https://github.com/Scags104/Yoto-Mini-ESPHome/releases) for
    anything to do before or after updating.
-2. Change `ref:` in your `yoto.yaml` to the new version (e.g. `ref: v1.1.0`). On `ref: stable`
-   there's nothing to change.
+2. On `ref: stable` there's nothing to change. If you pinned a version, change `ref:` to the
+   new one (e.g. `ref: v1.1.0`).
 3. Install over Wi-Fi from the ESPHome dashboard (**Install → Wirelessly**). Bootloader
    rollback is enabled, so a bad update reverts automatically.
 
@@ -536,7 +536,7 @@ Please mind young ears: 200 % is a big jump over the normal maximum.
 
 ```
 yoto-mini.yaml       the package – the whole device config
-yoto.yaml            the short config users copy (points at the latest release)
+yoto.yaml            the short config users copy (ref: stable, the latest release)
 dev.yaml             for working on the repo: same package, local components and files
 secrets.example.yaml
 components/          custom components (loaded from git at the release tag)
@@ -560,9 +560,8 @@ firmware compiled.
 
 1. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md` (what changed, and anything users
    must do) and commit it.
-2. Run `./release.sh X.Y.Z` on `main`. It pins the package to `vX.Y.Z`, bumps the `ref:` in
-   `yoto.yaml`, commits, tags, moves the `stable` branch to the tag, then sets `main` back to
-   development.
+2. Run `./release.sh X.Y.Z` on `main`. It pins the package to `vX.Y.Z`, commits, tags, moves
+   the `stable` branch to the tag, then sets `main` back to development.
 3. Push: `git push origin main vX.Y.Z stable`.
 
 `stable` only ever points at the latest release tag; nothing else should be committed to it.

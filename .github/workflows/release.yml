@@ -23,7 +23,6 @@ jobs:
       - name: Check the tag is pinned
         run: |
           grep -q "@${GITHUB_REF_NAME}$" yoto-mini.yaml
-          grep -q "ref: ${GITHUB_REF_NAME}$" yoto.yaml
       - name: Placeholder secrets
         run: |
           cat > secrets.yaml <<'S'
@@ -35,7 +34,9 @@ jobs:
           S
       - name: Build the released config from GitHub, as users will
         run: |
-          mkdir user && cp yoto.yaml secrets.yaml user/
+          mkdir user && cp secrets.yaml user/
+          sed "s#^    ref: .*#    ref: ${GITHUB_REF_NAME}#" yoto.yaml > user/yoto.yaml
+          grep -q "ref: ${GITHUB_REF_NAME}$" user/yoto.yaml
           cd user && esphome compile yoto.yaml
       - name: Release notes from CHANGELOG.md
         run: |
