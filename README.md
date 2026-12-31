@@ -5,9 +5,14 @@ Home Assistant–integrated kids' audio player: NFC cards, Music Assistant strea
 Bluetooth from a phone, offline playback from the built-in storage, an on-device menu,
 and a colour screen – with no Yoto cloud account involved.
 
-> **Built with the help of Claude (Anthropic).** The firmware, custom components and this
-> documentation were developed collaboratively with Claude. Every feature listed below has
-> been tested and is working on real hardware.
+> **About this project.** I'm a software developer, but not a hardware developer – which is
+> why this firmware is built together with Claude (Anthropic). Claude handles much of the
+> hardware-specific work, such as the drivers for the chips on the board, and helps write the
+> code and documentation. I direct the work and check every change before it's released:
+> the code is reviewed for security vulnerabilities as well as poor design decisions, and each
+> release is tested on a real Yoto Mini. Every release is also compiled automatically by
+> GitHub Actions before it's published. Every feature listed below has been tested and is
+> working on real hardware.
 
 ---
 
