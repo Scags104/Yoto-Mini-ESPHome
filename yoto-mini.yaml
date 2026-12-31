@@ -101,6 +101,7 @@ esphome:
             const uint32_t up = millis() / 1000;
             snprintf(buf, sizeof(buf), "%uh %02um", (unsigned) (up / 3600), (unsigned) ((up / 60) % 60));
             v.push_back({"Uptime", buf});
+            v.push_back({"Firmware", "${yoto_version}"});
             v.push_back({"ESPHome", ESPHOME_VERSION});
             return v;
           };

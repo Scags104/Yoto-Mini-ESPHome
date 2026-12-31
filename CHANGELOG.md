@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.3
+
+- The menu's **Info** page shows the installed firmware version (e.g. *Firmware 1.0.3*).
+- Release publishing retries if GitHub's API has a hiccup.
+
 ## v1.0.2
 
 - New `stable` branch that always points at the latest release. The example `yoto.yaml` now
