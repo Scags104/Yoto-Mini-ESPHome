@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.2
+
+- New `stable` branch that always points at the latest release. The example `yoto.yaml` now
+  uses `ref: stable`, so installs get the newest release automatically. To stay on a fixed
+  version instead, set `ref:` to a release tag such as `v1.0.2`.
+- GitHub Actions updated to their Node 24 versions (build checks only).
+
+No firmware changes. If you're on `ref: v1.0.1`, there's no need to update – but switching to
+`ref: stable` means future releases arrive without editing your `yoto.yaml`.
+
 ## v1.0.1
 
 - Fixes the `get_name() is deprecated` build warnings from the admin page code (the old call
