@@ -367,7 +367,16 @@ yoto_storage:
 **`secrets.yaml`** – from [`secrets.example.yaml`](secrets.example.yaml): your Wi-Fi, an API
 key (`openssl rand -base64 32`) and a username/password for the admin page.
 
-`ref:` is the release you're on – see [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases).
+`ref:` chooses which version you get:
+
+| `ref:` | You get |
+| --- | --- |
+| `v1.0.1` (a release tag) | That version, until you change it. See [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases). |
+| `stable` | The newest release, every time you install. |
+| `main` | The development version: untested changes, shown as version `dev`. |
+
+ESPHome checks GitHub for changes at most once a day (`refresh: 1d`). To pick up a release
+straight away, install once with `refresh: always`.
 To run more than one Yoto, give each its own file with a different `name`.
 
 #### Amp files
@@ -407,7 +416,8 @@ Release GPIO0/GPIO2 and tap EN to boot.
 
 1. Check the [release notes](https://github.com/Scags104/Yoto-Mini-ESPHome/releases) for
    anything to do before or after updating.
-2. Change `ref:` in your `yoto.yaml` to the new version (e.g. `ref: v1.1.0`).
+2. Change `ref:` in your `yoto.yaml` to the new version (e.g. `ref: v1.1.0`). On `ref: stable`
+   there's nothing to change.
 3. Install over Wi-Fi from the ESPHome dashboard (**Install → Wirelessly**). Bootloader
    rollback is enabled, so a bad update reverts automatically.
 
@@ -551,8 +561,11 @@ firmware compiled.
 1. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md` (what changed, and anything users
    must do) and commit it.
 2. Run `./release.sh X.Y.Z` on `main`. It pins the package to `vX.Y.Z`, bumps the `ref:` in
-   `yoto.yaml`, commits, tags, then sets `main` back to development.
-3. Push: `git push origin main vX.Y.Z`.
+   `yoto.yaml`, commits, tags, moves the `stable` branch to the tag, then sets `main` back to
+   development.
+3. Push: `git push origin main vX.Y.Z stable`.
+
+`stable` only ever points at the latest release tag; nothing else should be committed to it.
 
 The tag triggers a workflow that checks the released config builds straight from GitHub (as
 users will) and publishes the GitHub release with the changelog section as its notes.

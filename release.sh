@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: ./release.sh 1.2.0
-# Pins yoto-mini.yaml to the tag, bumps the ref in yoto.yaml, commits, tags, then puts main
-# back to development. Push afterwards with: git push origin main vX.Y.Z
+# Pins yoto-mini.yaml to the tag, bumps the ref in yoto.yaml, commits, tags, moves the stable
+# branch to the tag, then puts main back to development.
+# Push afterwards with: git push origin main vX.Y.Z stable
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,9 +29,10 @@ sed -i -E "s#^(    ref: ).*#\1$tag#" yoto.yaml
 grep -q "@$tag\$" yoto-mini.yaml && grep -q "ref: $tag\$" yoto.yaml || { echo "Pinning failed" >&2; exit 1; }
 git commit -q -am "Release $tag"
 git tag -a "$tag" -m "$tag"
+git branch -f stable "$tag"
 
 pin main dev
 git commit -q -am "Back to development after $tag"
 
-echo "Tagged $tag. Push with:"
-echo "  git push origin main $tag"
+echo "Tagged $tag and moved stable to it. Push with:"
+echo "  git push origin main $tag stable"
