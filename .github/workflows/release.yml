@@ -5,7 +5,7 @@ on:
     tags: ["v*"]
 
 env:
-  ESPHOME_VERSION: "2026.12.2"
+  ESPHOME_VERSION: "2026.12.3"
 
 permissions:
   contents: write

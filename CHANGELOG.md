@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.1
+
+- Fixes the `get_name() is deprecated` build warnings from the admin page code (the old call
+  is removed in ESPHome 2027.5.0, so later ESPHome versions would have failed to build).
+- Build checks now use ESPHome 2026.12.3.
+
+Nothing to do when updating: change `ref:` to `v1.0.1` and install.
+
 ## v1.0.0
 
 First packaged release. Your `yoto.yaml` is now a short file that loads everything from this

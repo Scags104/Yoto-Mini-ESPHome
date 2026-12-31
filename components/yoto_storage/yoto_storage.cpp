@@ -1089,6 +1089,12 @@ static void json_num(std::string &o, float v, int decimals) {
   o += b;
 }
 
+// Entity names without the API deprecated in ESPHome 2026.11 (removed in 2027.5)
+static std::string entity_name(const EntityBase *e) {
+  char buf[ENTITY_NAME_BUF_SIZE];
+  return e->get_name_to(buf).str();
+}
+
 static std::string build_admin_json() {
   std::string o = "{\"device\":\"" + json_escape(App.get_friendly_name().str()) + "\",\"settings\":[";
   bool first = true;
@@ -1102,7 +1108,7 @@ static std::string build_admin_json() {
     if (n->is_internal())
       continue;
     sep();
-    o += "{\"t\":\"number\",\"n\":\"" + json_escape(n->get_name().str()) + "\",\"v\":";
+    o += "{\"t\":\"number\",\"n\":\"" + json_escape(entity_name(n)) + "\",\"v\":";
     json_num(o, n->state, 2);
     o += ",\"min\":";
     json_num(o, n->traits.get_min_value(), 2);
@@ -1118,7 +1124,7 @@ static std::string build_admin_json() {
     if (sel->is_internal())
       continue;
     sep();
-    o += "{\"t\":\"select\",\"n\":\"" + json_escape(sel->get_name().str()) + "\",\"v\":\"" +
+    o += "{\"t\":\"select\",\"n\":\"" + json_escape(entity_name(sel)) + "\",\"v\":\"" +
          json_escape(sel->current_option().str()) + "\",\"o\":[";
     bool f2 = true;
     for (const char *opt : sel->traits.get_options()) {
@@ -1135,7 +1141,7 @@ static std::string build_admin_json() {
     if (sw->is_internal())
       continue;
     sep();
-    o += "{\"t\":\"switch\",\"n\":\"" + json_escape(sw->get_name().str()) + "\",\"v\":" +
+    o += "{\"t\":\"switch\",\"n\":\"" + json_escape(entity_name(sw)) + "\",\"v\":" +
          (sw->state ? "true" : "false") + "}";
   }
 #endif
@@ -1144,7 +1150,7 @@ static std::string build_admin_json() {
     if (l->is_internal())
       continue;
     sep();
-    o += "{\"t\":\"light\",\"n\":\"" + json_escape(l->get_name().str()) + "\",\"on\":" +
+    o += "{\"t\":\"light\",\"n\":\"" + json_escape(entity_name(l)) + "\",\"on\":" +
          (l->remote_values.is_on() ? "true" : "false") + ",\"v\":";
     json_num(o, l->remote_values.get_brightness() * 100.0f, 0);
     o += "}";
@@ -1168,7 +1174,7 @@ static std::string build_admin_json() {
     if (b->is_internal())
       continue;
     sep();
-    o += "{\"t\":\"button\",\"n\":\"" + json_escape(b->get_name().str()) + "\"}";
+    o += "{\"t\":\"button\",\"n\":\"" + json_escape(entity_name(b)) + "\"}";
   }
 #endif
   o += "],\"status\":[";
@@ -1178,7 +1184,7 @@ static std::string build_admin_json() {
     if (sn->is_internal() || !sn->has_state())
       continue;
     sep();
-    o += "{\"n\":\"" + json_escape(sn->get_name().str()) + "\",\"v\":\"";
+    o += "{\"n\":\"" + json_escape(entity_name(sn)) + "\",\"v\":\"";
     char b[32];
     snprintf(b, sizeof(b), "%.*f", std::max<int>(0, sn->get_accuracy_decimals()), sn->state);
     o += b;
@@ -1190,7 +1196,7 @@ static std::string build_admin_json() {
     if (ts->is_internal() || !ts->has_state())
       continue;
     sep();
-    o += "{\"n\":\"" + json_escape(ts->get_name().str()) + "\",\"v\":\"" + json_escape(ts->get_state()) +
+    o += "{\"n\":\"" + json_escape(entity_name(ts)) + "\",\"v\":\"" + json_escape(ts->get_state()) +
          "\",\"u\":\"\"}";
   }
 #endif
@@ -1199,7 +1205,7 @@ static std::string build_admin_json() {
     if (bs->is_internal() || !bs->has_state())
       continue;
     sep();
-    o += "{\"n\":\"" + json_escape(bs->get_name().str()) + "\",\"v\":\"" + (bs->state ? "On" : "Off") +
+    o += "{\"n\":\"" + json_escape(entity_name(bs)) + "\",\"v\":\"" + (bs->state ? "On" : "Off") +
          "\",\"u\":\"\"}";
   }
 #endif
@@ -1241,7 +1247,7 @@ static void apply_setting(const std::string &type, const std::string &name, cons
 #ifdef USE_NUMBER
   if (type == "number") {
     for (auto *n : App.get_numbers())
-      if (!n->is_internal() && n->get_name() == name) {
+      if (!n->is_internal() && entity_name(n) == name) {
         auto c = n->make_call();
         c.set_value(fv);
         c.perform();
@@ -1252,7 +1258,7 @@ static void apply_setting(const std::string &type, const std::string &name, cons
 #ifdef USE_SELECT
   if (type == "select") {
     for (auto *sel : App.get_selects())
-      if (!sel->is_internal() && sel->get_name() == name) {
+      if (!sel->is_internal() && entity_name(sel) == name) {
         auto c = sel->make_call();
         c.set_option(value);
         c.perform();
@@ -1263,7 +1269,7 @@ static void apply_setting(const std::string &type, const std::string &name, cons
 #ifdef USE_SWITCH
   if (type == "switch") {
     for (auto *sw : App.get_switches())
-      if (!sw->is_internal() && sw->get_name() == name) {
+      if (!sw->is_internal() && entity_name(sw) == name) {
         if (value == "1" || value == "true")
           sw->turn_on();
         else
@@ -1275,7 +1281,7 @@ static void apply_setting(const std::string &type, const std::string &name, cons
 #ifdef USE_LIGHT
   if (type == "light") {
     for (auto *l : App.get_lights())
-      if (!l->is_internal() && l->get_name() == name) {
+      if (!l->is_internal() && entity_name(l) == name) {
         if (value == "off") {
           l->turn_off().perform();
         } else {
@@ -1300,7 +1306,7 @@ static void apply_setting(const std::string &type, const std::string &name, cons
 #ifdef USE_BUTTON
   if (type == "button") {
     for (auto *b : App.get_buttons())
-      if (!b->is_internal() && b->get_name() == name) {
+      if (!b->is_internal() && entity_name(b) == name) {
         b->press();
         return;
       }
