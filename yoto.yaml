@@ -5,7 +5,7 @@ substitutions:
 packages:
   yoto:
     url: https://github.com/Scags104/Yoto-Mini-ESPHome
-    ref: v1.0.0
+    ref: v1.0.1
     files: [yoto-mini.yaml]
     refresh: 1d
 
