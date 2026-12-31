@@ -45,4 +45,14 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+        run: |
+          for i in 1 2 3 4 5; do
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md && exit 0
+            elif gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag; then
+              exit 0
+            fi
+            echo "GitHub API failed (attempt $i), retrying in $((i * 10))s"
+            sleep $((i * 10))
+          done
+          exit 1
