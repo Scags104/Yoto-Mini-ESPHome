@@ -315,6 +315,28 @@ int YotoStorage::resolve_card(const std::string &uid, std::string &url, std::str
     url = "radio://" + label + "|" + t;
     return 1;
   }
+  if (istarts(t, "noise:")) {
+    std::string colour = trim(t.substr(6));
+    for (auto &ch : colour)
+      ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+    if (colour == "white" || colour == "pink" || colour == "brown") {
+      colour[0] = static_cast<char>(toupper(static_cast<unsigned char>(colour[0])));
+      label = c.name.empty() ? colour + " noise" : c.name;
+      colour[0] = static_cast<char>(tolower(static_cast<unsigned char>(colour[0])));
+      url = "noise://" + colour;
+      return 1;
+    }
+    label = t;
+    return -1;
+  }
+  if (istarts(t, "cmd:")) {
+    std::string cmd = trim(t.substr(4));
+    for (auto &ch : cmd)
+      ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+    label = c.name;
+    url = cmd;
+    return cmd.empty() ? -1 : 2;
+  }
   if (istarts(t, "radio:")) {
     const std::string name = trim(t.substr(6));
     std::vector<Station> stations;

@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.1.0
+
+**New**
+
+- **Volume limit:** *Maximum volume*, plus a lower *Night maximum volume* while night mode is on.
+  Applies to the knob, Home Assistant, Music Assistant and Bluetooth.
+- **Sleep sounds:** brown, pink and white noise generated on the device – from the menu, a card
+  (`noise: brown`) or Home Assistant (`noise://brown`).
+- **Sleep timer fade:** the last 45 seconds fade out, and the volume is put back afterwards.
+- **Wake clock:** a moon from bedtime, a sun at the wake time (with an optional chime).
+- **Command cards:** `cmd: toothbrush`, `cmd: sleep 30`, `cmd: noise brown`, `cmd: volume 40`,
+  `cmd: stop` in `cards.txt`.
+- **Backup and restore** on the admin page: all settings plus `cards.txt` and `stations.txt`.
+
+New Home Assistant entities: Maximum volume, Night maximum volume, Wake clock, Wake sound,
+Bedtime, Wake time.
+
+**Check after updating:** nothing changes until you turn the new features on – the volume
+limits start at 100 % and the wake clock is off.
+
 ## v1.0.5
 
 - The example `yoto.yaml` now sets the time zone (`timezone:` under `time:`), so the clock is

@@ -85,9 +85,12 @@ class YotoStorage : public PollingComponent {
   // Offline cards: reads /cards.txt, one card per line, # = comment:
   //   UID | Name | target     (or: UID | target)
   // target: /folder or /file on the storage, "radio: Station name" from
-  // stations.txt, or an http(s) stream URL. UIDs match with or without dashes.
-  // Returns 1 (url/label set) when the card is listed and playable, -1 when it is
-  // listed but its target is missing (label set), 0 when it isn't listed.
+  // stations.txt, an http(s) stream URL, "noise: white|pink|brown", or a
+  // command "cmd: ..." (toothbrush, sleep <minutes>, stop, volume <percent>).
+  // UIDs match with or without dashes.
+  // Returns 1 (url/label set) when the card is listed and playable, 2 for a
+  // command (url = the command text, lower case), -1 when it is listed but its
+  // target is missing or unknown (label set), 0 when it isn't listed.
   int resolve_card(const std::string &uid, std::string &url, std::string &label) const;
   // Adds the card's line, replacing any line for the same card.
   // Returns 1 = added, 2 = replaced, 0 = failed.

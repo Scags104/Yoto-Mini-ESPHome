@@ -12,6 +12,9 @@
 #include <micro_decoder/decoder_source.h>
 #include <micro_decoder/types.h>
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
 #include <atomic>
 #include <memory>
 #include <string>
@@ -24,6 +27,8 @@ namespace yoto_storage {
 //   storage:///Books/Hobbit/01.mp3   one file
 //   storage:///Books/Hobbit          every audio file in the folder, in name order
 //                                    (next/previous move between files)
+//   noise://white|pink|brown         built-in sleep sounds, generated on the device
+//                                    (next/previous change the colour)
 // Files are streamed from the device's own file server over 127.0.0.1 and
 // decoded by ESPHome's micro-decoder (MP3, FLAC, Opus, WAV).
 class StorageMediaSource final : public Component,
@@ -64,6 +69,8 @@ class StorageMediaSource final : public Component,
 
   // Internet radio (radio://<name>|<url>): the station playing, if any
   bool is_radio() const { return this->is_http_ && !this->radio_name_.empty(); }
+  // Built-in sleep sounds (noise://...)
+  bool is_noise() const { return this->noise_color_.load(std::memory_order_relaxed) != 0; }
 
   // For the screen: "<file name>" of the current track, and position in the playlist
   std::string current_title() const;
@@ -80,6 +87,9 @@ class StorageMediaSource final : public Component,
   bool load_resume_(const std::string &folder, std::string &name, uint32_t &offset) const;
   void update_cover_(const std::string &folder);
   void finish_(media_source::MediaSourceState final_state);
+  bool start_noise_(uint8_t color);
+  void handle_noise_command_(media_source::MediaSourceCommand command);
+  static void noise_task_(void *arg);
 
   std::unique_ptr<micro_decoder::DecoderSource> decoder_;
   audio::AudioStreamInfo stream_info_;
@@ -101,6 +111,8 @@ class StorageMediaSource final : public Component,
   uint32_t cover_gen_{0};
 
   std::atomic<bool> pause_{false};
+  std::atomic<uint8_t> noise_color_{0};  // 0 = off, 1 white, 2 pink, 3 brown
+  TaskHandle_t noise_handle_{nullptr};
   bool handle_http_{true};
   bool stack_in_psram_{false};
 };

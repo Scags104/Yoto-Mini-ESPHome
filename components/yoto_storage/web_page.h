@@ -74,11 +74,13 @@ const q=s=>esc(JSON.stringify(String(s)));  // safe JS string literal inside a "
 // Pages, and which settings (by name) live on each. Anything not listed shows under "Other".
 const PAGES=[
  {id:'overview',grp:'Device',name:'Overview',sub:'Status at a glance',ic:'&#9776;',col:'#e2804f'},
+ {id:'backup',grp:'Device',name:'Backup',sub:'Save or restore settings',ic:'&#128190;',col:'#7a8fa6'},
  {id:'display',grp:'Settings',name:'Display',sub:'Theme, clock, screen, night mode',ic:'&#9728;',col:'#e2804f',
   secs:[['Screen',['Screen','Screen timeout']],['Look',['Theme','Clock style']],['Night mode',['Night mode','Night mode start','Night mode end','Night mode brightness']]]},
- {id:'sound',grp:'Settings',name:'Sound',sub:'Volume',ic:'&#9834;',col:'#d9a23c',secs:[['Volume',['Volume']],['Headphones',['Headphone boost','Headphone boost level']]]},
+ {id:'sound',grp:'Settings',name:'Sound',sub:'Volume, limits, headphones',ic:'&#9834;',col:'#d9a23c',secs:[['Volume',['Volume']],['Limits',['Maximum volume','Night maximum volume']],['Headphones',['Headphone boost','Headphone boost level']]]},
  {id:'power',grp:'Settings',name:'Power & Battery',sub:'Charge limit, auto power-off',ic:'&#9889;',col:'#5aa26a',
   secs:[['Battery',['Charge limit']],['Power',['Auto power-off','Restart']]]},
+ {id:'wake',grp:'Settings',name:'Wake clock',sub:'Time to sleep, OK to wake',ic:'&#9788;',col:'#e0b43c',secs:[['Wake clock',['Wake clock','Bedtime','Wake time','Wake sound']]]},
  {id:'cardset',grp:'Settings',name:'Cards',sub:'Offline cards, card removal',ic:'&#127183;',col:'#d07a4a',secs:[['Cards',['Offline cards','Card removed']]]},
  {id:'conn',grp:'Settings',name:'Bluetooth',sub:'Phone audio, away mode',ic:'&#8635;',col:'#5b8fd6',secs:[['Bluetooth',['Bluetooth','Bluetooth when away']]]},
  {id:'other',grp:'Settings',name:'Other',sub:'Everything else',ic:'&#8943;',col:'#8a7fd1'},
@@ -101,6 +103,12 @@ const DESC={
  'Restart':'Restart the Yoto.',
  'Bluetooth':'Let a phone stream audio to the Yoto.',
  'Offline cards':'Always local: cards in cards.txt always play from the Yoto. Only without Wi-Fi: on Wi-Fi every card goes to Home Assistant; cards.txt is used only when Wi-Fi is down.',
+ 'Maximum volume':'The highest the volume can go, from the knob, Home Assistant or Music Assistant. Below 100% the headphone boost is not available.',
+ 'Night maximum volume':'A lower limit while night mode is on. 100% = same as the maximum volume.',
+ 'Wake clock':'From bedtime the screen shows a moon (time to sleep); at the wake time it changes to a sun (OK to wake) for an hour. The screen stays on meanwhile, so use it on USB power.',
+ 'Bedtime':'When the moon appears.',
+ 'Wake time':'When the moon changes to the sun.',
+ 'Wake sound':'Play a gentle chime when the sun appears.',
  'Card removed':'What happens when you take out the card that started playback. Pause resumes when the same card goes back in.',
  'Bluetooth when away':'Turn Bluetooth on automatically when home Wi-Fi is gone.',
 };
@@ -115,7 +123,7 @@ function go(id){page=id;editPath=null;document.querySelectorAll('.nav').forEach(
  if(id==='files')loadDir(cur);else if(id==='radio')openEditor('/stations.txt');else if(id==='cards')openEditor('/cards.txt');else render();}
 async function load(){try{const r=await fetch('/api/settings',{cache:'no-store'});if(!r.ok)throw r.status;data=await r.json();
  $('#dev').textContent=data.device||'Yoto';$('#foot').textContent='Connected · '+(data.device||'');
- const a=document.activeElement;if(['overview','display','sound','power','cardset','conn','other'].includes(page)&&!(a&&['INPUT','SELECT'].includes(a.tagName)))render();}catch(e){st('Could not load settings ('+e+')')}}
+ const a=document.activeElement;if(['overview','display','sound','power','wake','cardset','conn','other'].includes(page)&&!(a&&['INPUT','SELECT'].includes(a.tagName)))render();}catch(e){st('Could not load settings ('+e+')')}}
 const S=n=>data&&data.settings.find(s=>s.n===n);
 function ctl(s){const id='c'+Math.random().toString(36).slice(2,8),d=DESC[s.n]||'';
  if(s.t==='switch')return `<div class="row"><div class="lbl"><b>${esc(s.n)}</b><small>${d}</small></div><label class="sw"><input type="checkbox" ${s.v?'checked':''} onchange="setv('switch',${q(s.n)},this.checked?1:0)"><span></span></label></div>`;
@@ -133,6 +141,8 @@ function render(){if(!data){$('#view').innerHTML='';return}const v=$('#view');
   if(vol)h+=`<div class="tile"><small>Player</small><b>${esc(vol.state||'')}</b></div><div class="tile"><small>Volume</small><b>${Math.round(vol.v)}%</b></div>`;
   for(const t of tiles)h+=`<div class="tile"><small>${esc(t.n)}</small><b>${esc(t.v)}${t.u?' '+esc(t.u):''}</b></div>`;
   h+=`</div><div class="sec">All sensors</div><div class="card">${data.status.map(t=>`<div class="row"><div class="lbl"><b>${esc(t.n)}</b></div><span class="val">${esc(t.v)} ${esc(t.u)}</span></div>`).join('')}</div>`;v.innerHTML=h;return}
+ if(page==='backup'){v.innerHTML=`<div class="sec">Back up</div><div class="card"><div class="row"><div class="lbl"><b>Download a backup</b><small>All settings, plus cards.txt and stations.txt, in one file.</small></div><button class="btn pri" onclick="backup()">Download</button></div></div>
+<div class="sec">Restore</div><div class="card"><div class="row"><div class="lbl"><b>Restore from a backup</b><small>Replaces the current settings, cards.txt and stations.txt. Works on another Yoto too.</small></div><label class="btn">Choose file<input type="file" accept=".json,application/json" style="display:none" onchange="restore(this)"></label></div></div>`;return}
  const p=PAGES.find(x=>x.id===page);let h='';
  if(page==='other'){const used=new Set(PAGES.flatMap(x=>(x.secs||[]).flatMap(s=>s[1])));const rest=data.settings.filter(s=>!used.has(s.n));
   h=rest.length?`<div class="card">${rest.map(ctl).join('')}</div>`:'<div class="card"><div class="row">Nothing else to show.</div></div>';}
@@ -173,6 +183,22 @@ async function openEditor(path){editPath=path;$('#title').innerHTML='&#9998; Edi
 function addCard(){const t=data&&data.status.find(x=>x.n==='Last tag');const uid=t&&t.v;if(!uid||uid==='unknown'){st('Scan a card first');return}
  const ed=$('#ed');if(ed.value.includes(uid)){st(uid+' is already in the list');return}
  ed.value=ed.value.replace(/\s*$/,'\n')+uid+' | Name | /folder\n';ed.focus();st('Added '+uid+' – fill in the name and what to play, then Save');}
+async function backup(){st('Preparing backup…');try{const r=await fetch('/api/settings',{cache:'no-store'});if(!r.ok)throw r.status;const d=await r.json();
+ const settings=d.settings.filter(s=>['number','select','switch'].includes(s.t)).map(s=>({t:s.t,n:s.n,v:s.v}));const files={};
+ for(const f of ['/cards.txt','/stations.txt']){try{const x=await fetch('/file'+enc(f),{cache:'no-store'});if(x.ok)files[f]=await x.text()}catch(e){}}
+ const day=new Date().toISOString().slice(0,10),b={yoto_backup:1,device:d.device||'',date:day,settings,files};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(b,null,1)],{type:'application/json'}));
+ a.download=`yoto-backup-${(d.device||'yoto').replace(/[^A-Za-z0-9]+/g,'-')}-${day}.json`;document.body.appendChild(a);a.click();a.remove();
+ st(`Backup downloaded (${settings.length} settings, ${Object.keys(files).length} files)`)}catch(e){st('Backup failed ('+e+')')}}
+async function restore(inp){const f=inp.files[0];inp.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch(e){st('That isn\'t a backup file');return}
+ if(!b||b.yoto_backup!==1||!Array.isArray(b.settings)){st('That isn\'t a Yoto backup file');return}
+ const files=Object.entries(b.files||{}).filter(([p])=>['/cards.txt','/stations.txt'].includes(p));
+ if(!confirm(`Restore ${b.settings.length} settings and ${files.length} file(s)${b.date?' from '+b.date:''}? This replaces the current ones.`))return;
+ let ok=0,bad=0;for(const s of b.settings){const v=s.t==='switch'?(s.v?1:0):s.v;
+  try{const r=await fetch(`/api/set?t=${encodeURIComponent(s.t)}&n=${encodeURIComponent(s.n)}&v=${encodeURIComponent(v)}`,{method:'POST'});r.ok?ok++:bad++}catch(e){bad++}
+  st(`Restoring… ${ok+bad} of ${b.settings.length}`)}
+ for(const [p,t] of files){try{await putFile(new Blob([t],{type:'text/plain'}),p);ok++}catch(e){bad++}}
+ st(bad?`Restored ${ok} items; ${bad} couldn't be restored (e.g. settings this Yoto doesn't have)`:`Restored ${ok} items`);setTimeout(load,800)}
 async function saveEditor(){const t=$('#ed').value;if(t.length>65536){st('Too large (64 KB max)');return}
  st('Saving…');try{await putFile(new Blob([t],{type:'text/plain'}),editPath);st('Saved '+editPath)}catch(e){st('Save failed: '+e)}}
 

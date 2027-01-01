@@ -46,7 +46,19 @@ esphome:
           };
           m.stop_playback = []() {
             id(yoto_player).make_call().set_command(media_player::MEDIA_PLAYER_COMMAND_STOP).perform();
+            id(sleep_fade_restore).execute();
           };
+          m.play_uri = [](const std::string &uri) {
+            id(card_session) = "";
+            id(card_paused) = false;
+            id(yoto_player).make_call().set_media_url(uri).perform();
+          };
+          m.sleep_fade = []() { id(sleep_fade).execute(); };
+          m.sleep_changed = []() { id(sleep_fade_restore).execute(); };
+          m.max_volume = []() { return id(max_volume).state / 100.0f; };
+          m.set_max_volume = [](float v) { auto c = id(max_volume).make_call(); c.set_value(v * 100.0f); c.perform(); };
+          m.wake_clock = []() { return id(wake_clock).state; };
+          m.set_wake_clock = [](bool on) { if (on) id(wake_clock).turn_on(); else id(wake_clock).turn_off(); };
           m.screen_timeout = []() { return id(screen_timeout_minutes).state; };
           m.set_screen_timeout = [](float v) { auto c = id(screen_timeout_minutes).make_call(); c.set_value(v); c.perform(); };
           m.auto_off = []() { return id(auto_off_minutes).state; };
@@ -168,6 +180,24 @@ pca6416a:
     address: 0x20
 
 switch:
+  - platform: template
+    id: wake_clock
+    name: "Wake clock"
+    icon: mdi:weather-sunset-up
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_turn_on:
+      - script.execute: update_wake_clock
+    on_turn_off:
+      - script.execute: update_wake_clock
+  - platform: template
+    id: wake_sound
+    name: "Wake sound"
+    icon: mdi:bell-ring-outline
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
   - platform: template
     id: wifi_switch
     name: "Wi-Fi"
@@ -650,6 +680,7 @@ media_player:
       - script.execute: amp_follow_playback
       - script.execute: duck_for_announcement
     on_volume:
+      - script.execute: enforce_volume_limit
       - if:
           condition:
             lambda: 'return id(hp_boost_pct) > 100 && id(yoto_player).volume < 0.995f;'
@@ -657,12 +688,81 @@ media_player:
             - lambda: 'id(hp_boost_pct) = 100;'
             - script.execute: apply_hp_gain
       - lambda: |-
-          if (!id(splash_done)) return;
+          if (!id(splash_done) || id(fade_active)) return;
           id(overlay_type) = 1;
           id(overlay_until) = millis() + 2000;
           id(screen_dirty) = true;
 
 script:
+  - id: enforce_volume_limit
+    mode: queued
+    then:
+      - lambda: |-
+          float lim = id(max_volume).state / 100.0f;
+          if (id(night_active)) lim = std::min(lim, id(night_max_volume).state / 100.0f);
+          if (!(lim > 0.0f)) return;
+          if (id(yoto_player).volume > lim + 0.004f) {
+            ESP_LOGI("yoto_audio", "Volume limited to %d%%", (int) lroundf(lim * 100.0f));
+            id(yoto_player).make_call().set_volume(lim).perform();
+          }
+  - id: sleep_fade
+    mode: restart
+    then:
+      - lambda: |-
+          id(fade_restore_volume) = id(yoto_player).volume;
+          id(fade_active) = true;
+          ESP_LOGI("yoto_menu", "Sleep timer: fading out");
+      - repeat:
+          count: 44
+          then:
+            - delay: 1s
+            - lambda: |-
+                if (!id(fade_active)) return;
+                const float v = id(fade_restore_volume) * (1.0f - (iteration + 1) / 45.0f);
+                id(yoto_player).make_call().set_volume(v < 0.0f ? 0.0f : v).perform();
+  - id: sleep_fade_restore
+    then:
+      - script.stop: sleep_fade
+      - lambda: |-
+          if (!id(fade_active)) return;
+          id(fade_active) = false;
+          id(yoto_player).make_call().set_volume(id(fade_restore_volume)).perform();
+  - id: update_wake_clock
+    then:
+      - lambda: |-
+          ESPTime t = id(ha_time).now();
+          if (!t.is_valid()) t = id(rtc).now();
+          int ws = 0;
+          if (id(wake_clock).state && t.is_valid()) {
+            auto mins = [](const std::string &hm) {
+              int h = 0, m = 0;
+              sscanf(hm.c_str(), "%d:%d", &h, &m);
+              return h * 60 + m;
+            };
+            const int now = t.hour * 60 + t.minute;
+            const int bed = mins(id(bedtime_select).current_option().str());
+            const int wake = mins(id(wake_time_select).current_option().str());
+            auto within = [](int a, int b, int x) { return a < b ? (x >= a && x < b) : (x >= a || x < b); };
+            if (within(bed, wake, now)) ws = 1;
+            else if (within(wake, (wake + 60) % 1440, now)) ws = 2;
+          }
+          if (ws == id(wake_state)) return;
+          id(wake_chime) = ws == 2 && id(wake_state) == 1 && id(wake_sound).state;
+          id(wake_state) = ws;
+          id(screen_dirty) = true;
+          ESP_LOGI("yoto", "Wake clock: %s", ws == 1 ? "sleep time" : (ws == 2 ? "OK to wake" : "off"));
+      - if:
+          condition:
+            lambda: 'return id(wake_state) != 0;'
+          then:
+            - script.execute: wake_screen
+      - if:
+          condition:
+            lambda: 'return id(wake_chime);'
+          then:
+            - lambda: 'id(wake_chime) = false;'
+            - script.execute: { id: chime, sound: snd_startup }
+      - component.update: screen
   - id: es8156_yoto_init
     then:
       - lambda: |-
@@ -941,6 +1041,41 @@ script:
             id(overlay_text) = label;
             id(overlay_until) = millis() + 3000;
             id(yoto_player).make_call().set_media_url(url).perform();
+          } else if (r == 2) {
+            ESP_LOGI("yoto_cards", "Card %s: command '%s'", uid.c_str(), url.c_str());
+            id(card_session) = "";
+            id(card_send_ha) = false;
+            const size_t sp = url.find(' ');
+            const std::string word = url.substr(0, sp);
+            const std::string rest = sp == std::string::npos ? std::string() : url.substr(sp + 1);
+            const int arg = rest.empty() ? -1 : atoi(rest.c_str());
+            std::string shown;
+            if (word == "toothbrush") {
+              id(toothbrush_start).execute();
+            } else if (word == "sleep") {
+              const int m = arg < 0 ? 30 : arg;
+              yoto_menu::menu.set_sleep_minutes(m);
+              shown = m > 0 ? "Sleep " + std::to_string(m) + " min" : std::string("Sleep timer off");
+            } else if (word == "stop") {
+              id(full_stop).execute();
+              shown = "Stopped";
+            } else if (word == "volume" && arg >= 0) {
+              const int v = arg > 100 ? 100 : arg;
+              id(yoto_player).make_call().set_volume(v / 100.0f).perform();
+              shown = "Volume " + std::to_string(v) + "%";
+            } else if (word == "noise" && (rest == "white" || rest == "pink" || rest == "brown")) {
+              id(card_session) = uid;
+              id(yoto_player).make_call().set_media_url("noise://" + rest).perform();
+              shown = rest == "white" ? "White noise" : (rest == "pink" ? "Pink noise" : "Brown noise");
+            } else {
+              ESP_LOGW("yoto_cards", "Card %s: unknown command '%s'", uid.c_str(), url.c_str());
+              id(overlay_type) = 3;
+              shown = "Unknown card";
+            }
+            if (!shown.empty()) {
+              id(overlay_text) = (!label.empty() && id(overlay_type) == 2) ? label : shown;
+              id(overlay_until) = millis() + 3000;
+            }
           } else if (r == -1) {
             ESP_LOGW("yoto_cards", "Card %s is in cards.txt, but %s wasn't found", uid.c_str(), label.c_str());
             id(overlay_type) = 3;
@@ -1099,6 +1234,18 @@ yoto_battery:
     name: "USB power"
 
 globals:
+  - id: fade_active
+    type: bool
+    initial_value: 'false'
+  - id: fade_restore_volume
+    type: float
+    initial_value: '0'
+  - id: wake_state
+    type: int
+    initial_value: '0'
+  - id: wake_chime
+    type: bool
+    initial_value: 'false'
   - id: last_activity
     type: uint32_t
     initial_value: '0'
@@ -1192,6 +1339,28 @@ globals:
 
 select:
   - platform: template
+    id: bedtime_select
+    name: "Bedtime"
+    icon: mdi:weather-night
+    options: ["17:00", "17:15", "17:30", "17:45", "18:00", "18:15", "18:30", "18:45", "19:00", "19:15", "19:30", "19:45", "20:00", "20:15", "20:30", "20:45", "21:00", "21:15", "21:30", "21:45", "22:00", "22:15", "22:30"]
+    initial_option: "19:00"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - script.execute: update_wake_clock
+  - platform: template
+    id: wake_time_select
+    name: "Wake time"
+    icon: mdi:weather-sunny
+    options: ["5:00", "5:15", "5:30", "5:45", "6:00", "6:15", "6:30", "6:45", "7:00", "7:15", "7:30", "7:45", "8:00", "8:15", "8:30", "8:45", "9:00"]
+    initial_option: "7:00"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - script.execute: update_wake_clock
+  - platform: template
     id: card_mode_select
     name: "Offline cards"
     icon: mdi:card-account-details-outline
@@ -1233,6 +1402,36 @@ select:
       - lambda: 'id(screen_dirty) = true;'
 
 number:
+  - platform: template
+    id: max_volume
+    name: "Maximum volume"
+    icon: mdi:volume-high
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 5
+    initial_value: 100
+    optimistic: true
+    restore_value: true
+    mode: slider
+    entity_category: config
+    on_value:
+      - script.execute: enforce_volume_limit
+  - platform: template
+    id: night_max_volume
+    name: "Night maximum volume"
+    icon: mdi:volume-medium
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 5
+    initial_value: 100
+    optimistic: true
+    restore_value: true
+    mode: slider
+    entity_category: config
+    on_value:
+      - script.execute: enforce_volume_limit
   - platform: template
     id: hp_boost_level
     name: "Headphone boost level"
@@ -1402,6 +1601,7 @@ interval:
           }
           if (id(backlight).current_values.is_on()) call.perform();
           ESP_LOGI("yoto", "Night mode %s", in_window ? "on" : "off");
+          id(enforce_volume_limit).execute();
   - interval: 1s
     then:
       - if:
@@ -1480,10 +1680,13 @@ interval:
           condition:
             lambda: |-
               const float mins = id(screen_timeout_minutes).state;
-              return mins > 0 && id(backlight).current_values.is_on() &&
+              return mins > 0 && id(backlight).current_values.is_on() && id(wake_state) == 0 &&
                      millis() - id(last_touch) > (uint32_t) (mins * 60000.0f);
           then:
             - light.turn_off: backlight
+  - interval: 20s
+    then:
+      - script.execute: update_wake_clock
   - interval: 30s
     then:
       - lambda: |-
@@ -1813,6 +2016,33 @@ display:
       const auto st = id(yoto_player).state;
       const bool active = st == media_player::MEDIA_PLAYER_STATE_PLAYING ||
                           st == media_player::MEDIA_PLAYER_STATE_PAUSED;
+      if (id(wake_state) != 0 && t.is_valid() && (!active || id(storage_source).is_noise())) {
+        if (id(wake_state) == 1) {
+          const Color SKY(10, 12, 48), MOON(250, 222, 130), STAR(190, 195, 255);
+          it.filled_rectangle(0, 32, 240, 208, SKY);
+          it.filled_circle(120, 100, 42, MOON);
+          it.filled_circle(140, 86, 38, SKY);
+          static const int STARS[6][2] = {{52, 62}, {186, 60}, {70, 140}, {176, 132}, {42, 102}, {200, 100}};
+          for (const auto &p : STARS)
+            it.filled_circle(p[0], p[1], 2, STAR);
+          it.print(120, 172, id(font_medium), Color(235, 235, 255), TextAlign::CENTER, "Time to sleep");
+          it.printf(120, 206, id(font_small), Color(150, 155, 210), TextAlign::CENTER, "%d:%02d %s", h12, t.minute, ampm);
+        } else {
+          const Color DAY(255, 219, 110), SUN(255, 140, 20), INK(60, 35, 0);
+          it.filled_rectangle(0, 32, 240, 208, DAY);
+          for (int k = 0; k < 12; k++) {
+            const float a = k * 0.5236f;
+            it.line(120 + lroundf(40 * cosf(a)), 96 + lroundf(40 * sinf(a)),
+                    120 + lroundf(54 * cosf(a)), 96 + lroundf(54 * sinf(a)), SUN);
+            it.line(121 + lroundf(40 * cosf(a)), 96 + lroundf(40 * sinf(a)),
+                    121 + lroundf(54 * cosf(a)), 96 + lroundf(54 * sinf(a)), SUN);
+          }
+          it.filled_circle(120, 96, 32, SUN);
+          it.print(120, 172, id(font_medium), INK, TextAlign::CENTER, "Good morning!");
+          it.printf(120, 206, id(font_small), INK, TextAlign::CENTER, "%d:%02d %s", h12, t.minute, ampm);
+        }
+        return;
+      }
       const bool use_bt_meta = bt_conn && id(bt_title).has_state() && !id(bt_title).state.empty();
       const auto sst = id(storage_source).get_state();
       const bool use_storage_meta = !use_bt_meta && (sst == media_source::MediaSourceState::PLAYING ||

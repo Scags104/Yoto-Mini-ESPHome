@@ -29,6 +29,10 @@ and a colour screen – with no Yoto cloud account involved.
 - [Installation](#installation)
 - [Offline cards](#offline-cards)
 - [Headphone boost](#headphone-boost)
+- [Volume limit](#volume-limit)
+- [Sleep sounds and sleep timer](#sleep-sounds-and-sleep-timer)
+- [Wake clock](#wake-clock)
+- [Backup and restore](#backup-and-restore)
 - [Configuration notes](#configuration-notes)
 - [Development and releases](#development-and-releases)
 - [Troubleshooting](#troubleshooting)
@@ -50,6 +54,8 @@ and a colour screen – with no Yoto cloud account involved.
 - **Chimes** for startup, card scans, power-off, low battery, Bluetooth pairing and connection
 - Volume applied in software, so the knob controls speaker and headphones alike
 - **Headphone boost** (optional) – lets the knob go past 100 % with headphones in, up to 200 %
+- **Volume limit** – a maximum volume, and an optional lower one at night
+- **Sleep sounds** – white, pink and brown noise generated on the device (no files, no Wi-Fi)
 - Built-in mixer and resampler: chimes play over music; non-44.1 kHz audio is converted
 
 ### Cards (NFC)
@@ -57,6 +63,8 @@ and a colour screen – with no Yoto cloud account involved.
 - **Offline cards** – link a card to a storage folder, file or radio station in `cards.txt`
   (or straight from the menu); it plays without Home Assistant or the internet
 - Optional **pause or stop when the card is removed**, like the stock Yoto
+- **Command cards** – a card can start the toothbrush timer, a sleep timer or sleep sounds,
+  set the volume, or stop everything
 - Card scans become **Home Assistant tag events** (for Node-RED or automations)
 - Card removal event, and an on-screen tick/cross from your automation (`show_result`)
 
@@ -75,6 +83,7 @@ and a colour screen – with no Yoto cloud account involved.
 - **Themes:** Dark, Light, Night (dim red, sleep-friendly), Colourful
 - **Clock styles:** Digital, Analog (clock face with hands), Minimal
 - **Night mode:** automatically switches to the Night theme and dims the screen between set hours
+- **Wake clock** ("OK to wake"): a moon from bedtime, a sun at the wake time, optional chime
 
 ### Power & battery
 - Battery level and voltage (CW2215B fuel gauge), charging state and USB detection (SGM41513)
@@ -82,7 +91,7 @@ and a colour screen – with no Yoto cloud account involved.
 - **Charge limit** (battery care) – hold the charge at e.g. 80 % while on USB
 - **Auto power-off** after inactivity on battery
 - **Low-battery** chime at 7 %, automatic power-off at 3 %
-- **Sleep timer** (15–60 min)
+- **Sleep timer** (15–60 min), fading out over the last 45 seconds
 - **Toothbrush timer**: 4 × 30 s teeth quarters + 15 s tongue, spoken cues, background music,
   countdown screen; from the menu or a Home Assistant button (`esphome.yoto_toothbrush` event)
 - Hold the power button for a clean power-off (saves the audiobook position first)
@@ -94,6 +103,8 @@ and a colour screen – with no Yoto cloud account involved.
   Home Assistant shows; new settings appear automatically
 - **Files**: file manager, plus an in-browser **text editor** for `.txt` files
   (e.g. `stations.txt` via *Radio stations*, `cards.txt` via *Offline cards*)
+- **Backup**: download every setting plus `cards.txt` and `stations.txt` as one file, and
+  restore it (also onto another Yoto)
 
 ### Built-in storage
 - eMMC mounted as FAT with long UTF-8 file names
@@ -209,10 +220,12 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
   *Link a card*; play a file
 - **Radio** – internet radio stations from `stations.txt`
 - **Toothbrush timer** – start the 2 min 15 s brushing timer
+- **Sleep sounds** – brown, pink or white noise
 - **Sleep timer** – Off, 15, 30, 45, 60 min
-- **Settings** – screen timeout, auto power-off, brightness, headphone boost, Wi-Fi,
-  offline cards, card removed, theme, clock style, night mode
-- **Info** – IP address, Wi-Fi signal, battery, charging, storage free, uptime, ESPHome version
+- **Settings** – screen timeout, auto power-off, brightness, max volume, headphone boost,
+  Wi-Fi, wake clock, offline cards, card removed, theme, clock style, night mode
+- **Info** – firmware version, IP address, Wi-Fi signal, battery, charging, storage free,
+  uptime, ESPHome version
 - **Power** – restart, power off (with confirmation)
 
 ---
@@ -247,7 +260,10 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | Bluetooth, Bluetooth when away | Switches |
 | Bluetooth connected, Bluetooth source | Binary sensor / text |
 | Headphones | Binary sensor |
+| Maximum volume, Night maximum volume | Number (10–100 %) |
 | Headphone boost, Headphone boost level | Switch / number (110–200 %) |
+| Wake clock, Wake sound | Switch |
+| Bedtime, Wake time | Select (15-minute steps) |
 | Last tag | Text sensor |
 | Offline cards | Select (Always local / Only without Wi-Fi) |
 | Card removed | Select (Keep playing / Pause / Stop) |
@@ -481,7 +497,19 @@ when `cards.txt` is used:
 ```
 
 - **What to play:** a folder (plays as a playlist and resumes where it left off), a single
-  file, `radio: <name>` for a station in `stations.txt`, or a stream URL.
+  file, `radio: <name>` for a station in `stations.txt`, a stream URL, or
+  `noise: brown` / `pink` / `white` for sleep sounds.
+- **Command cards** do something instead of playing:
+
+  | Line | Does |
+  | --- | --- |
+  | `UID \| Teeth \| cmd: toothbrush` | Starts the toothbrush timer |
+  | `UID \| Bedtime \| cmd: sleep 30` | Sleep timer for 30 minutes (`sleep 0` cancels it) |
+  | `UID \| cmd: noise brown` | Sleep sounds (same as `noise: brown`) |
+  | `UID \| cmd: volume 40` | Sets the volume to 40 % (still within the volume limit) |
+  | `UID \| cmd: stop` | Full stop, like holding the left knob |
+
+  Removing a command card does nothing (except for sleep sounds, which follow *Card removed*).
 - **Paths are written as they are**, spaces included: `/Main Folder/Sub Folder`. No quotes or
   `\` escapes are needed (they're accepted and ignored if you add them). Upper/lower case
   doesn't matter.
@@ -531,6 +559,58 @@ volume as normal.
   get whatever the setting.
 
 Please mind young ears: 200 % is a big jump over the normal maximum.
+
+---
+
+## Volume limit
+
+**Maximum volume** (menu → Settings, admin page → Sound, or Home Assistant) caps the volume
+from every source: the knob, Home Assistant, Music Assistant and Bluetooth. Anything asking
+for more is turned down to the limit. **Night maximum volume** is a lower cap while night
+mode is on; when night mode starts, a louder volume is turned down to it. 100 % means no
+extra limit.
+
+With a maximum below 100 %, the headphone boost can't be reached (the knob never gets to 100 %).
+
+---
+
+## Sleep sounds and sleep timer
+
+**Sleep sounds** are generated on the Yoto itself, so they need no files or Wi-Fi and never
+end: **brown** (deep, like a waterfall – usually the most restful), **pink** (like steady
+rain) and **white** (bright, like a fan). Start them from the menu (*Sleep sounds*), a card
+(`noise: brown`), or Home Assistant (play media `noise://brown`). They fade in over 2 seconds;
+next/previous track (on the Yoto or in Home Assistant) changes the colour.
+
+The **sleep timer** (menu → *Sleep timer*, or a `cmd: sleep 30` card) now fades the volume out
+over its last 45 seconds, then stops playback and puts the volume back for next time.
+Setting or cancelling the timer during the fade restores the volume straight away.
+
+---
+
+## Wake clock
+
+An "OK to wake" clock for little ones. With **Wake clock** on (menu → Settings, admin page →
+Wake clock, or Home Assistant):
+
+- from **Bedtime** the screen shows a moon and *Time to sleep*;
+- at the **Wake time** it changes to a sun and *Good morning!* for an hour, with a gentle
+  chime if **Wake sound** is on;
+- otherwise it's the normal clock.
+
+The screen stays on during both (dimmed by night mode, if that's on), and sleep sounds can
+play over the moon. Since the screen stays on all night, use the Yoto on USB power: on battery,
+auto power-off still applies.
+
+---
+
+## Backup and restore
+
+On the admin page, **Backup** downloads one file with every setting (the same ones Home
+Assistant shows) plus `cards.txt` and `stations.txt`. **Restore** loads such a file back –
+onto the same Yoto after a reset, or onto a second one to set it up the same way. Settings the
+other Yoto doesn't have are skipped. The audio files themselves aren't included; copy those with
+the file manager.
 
 ---
 

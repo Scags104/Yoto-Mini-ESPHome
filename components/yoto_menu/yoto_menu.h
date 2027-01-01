@@ -42,7 +42,9 @@ struct Item {
   std::function<void()> action;  // run on select (empty = not selectable)
 };
 
-enum class Page : uint8_t { ROOT, BLUETOOTH, STORAGE, LINK, RADIO, RADIO_GENRE, SLEEP, SETTINGS, INFO, POWER, CONFIRM };
+enum class Page : uint8_t { ROOT, BLUETOOTH, STORAGE, LINK, RADIO, RADIO_GENRE, NOISE, SLEEP, SETTINGS, INFO, POWER, CONFIRM };
+
+static constexpr uint32_t SLEEP_FADE_MS = 45000;  // fade out over the sleep timer's last 45 s
 
 class Menu {
  public:
@@ -59,6 +61,13 @@ class Menu {
   std::function<bool(std::vector<Station> &)> list_stations;
   std::function<void(const std::string &, const std::string &)> play_radio;
   std::function<void()> stop_playback;
+  std::function<void(const std::string &)> play_uri;  // e.g. noise://brown
+  std::function<void()> sleep_fade;     // the sleep timer is about to end: start fading out
+  std::function<void()> sleep_changed;  // the sleep timer was set or cancelled
+  std::function<float()> max_volume;    // 0..1
+  std::function<void(float)> set_max_volume;
+  std::function<bool()> wake_clock;
+  std::function<void(bool)> set_wake_clock;
   std::function<void()> start_toothbrush;
   std::function<float()> screen_timeout;
   std::function<void(float)> set_screen_timeout;
@@ -155,12 +164,28 @@ class Menu {
   void tick() {
     if (this->open_ && millis() - this->last_input_ > IDLE_CLOSE_MS)
       this->close();
+    if (this->sleep_until_ != 0 && !this->sleep_fading_ &&
+        static_cast<int32_t>(millis() - (this->sleep_until_ - SLEEP_FADE_MS)) >= 0) {
+      this->sleep_fading_ = true;
+      if (this->sleep_fade)
+        this->sleep_fade();
+    }
     if (this->sleep_until_ != 0 && static_cast<int32_t>(millis() - this->sleep_until_) >= 0) {
       this->sleep_until_ = 0;
+      this->sleep_fading_ = false;
       ESP_LOGI("yoto_menu", "Sleep timer finished: stopping playback");
       if (this->stop_playback)
         this->stop_playback();
     }
+  }
+
+  // Start (minutes > 0) or cancel (0) the sleep timer, e.g. from a card
+  void set_sleep_minutes(int minutes) {
+    this->sleep_until_ = minutes <= 0 ? 0 : (millis() + static_cast<uint32_t>(minutes) * 60000u) | 1u;
+    this->sleep_fading_ = false;
+    ESP_LOGI("yoto_menu", "Sleep timer: %d min", minutes);
+    if (this->sleep_changed)
+      this->sleep_changed();
   }
 
   uint32_t sleep_remaining_s() const {
@@ -311,6 +336,8 @@ class Menu {
         return "Radio";
       case Page::RADIO_GENRE:
         return this->path_;
+      case Page::NOISE:
+        return "Sleep sounds";
       case Page::SLEEP:
         return "Sleep timer";
       case Page::SETTINGS:
@@ -366,6 +393,7 @@ class Menu {
           snprintf(buf, sizeof(buf), "%u min", static_cast<unsigned>((s + 59) / 60));
           sleep = buf;
         }
+        v.push_back({"Sleep sounds", ">", [this] { this->enter_(Page::NOISE); }});
         v.push_back({"Sleep timer", sleep, [this] { this->enter_(Page::SLEEP); }});
         v.push_back({"Settings", ">", [this] { this->enter_(Page::SETTINGS); }});
         v.push_back({"Info", ">", [this] { this->enter_(Page::INFO); }});
@@ -474,14 +502,27 @@ class Menu {
         break;
       }
 
+      case Page::NOISE: {
+        static const char *const NOISES[3][2] = {
+            {"Brown noise", "noise://brown"}, {"Pink noise", "noise://pink"}, {"White noise", "noise://white"}};
+        for (const auto &n : NOISES) {
+          const std::string uri = n[1];
+          v.push_back({n[0], "", [this, uri] {
+                         if (this->play_uri)
+                           this->play_uri(uri);
+                         this->close();
+                       }});
+        }
+        break;
+      }
+
       case Page::SLEEP: {
         const uint32_t remaining = this->sleep_remaining_s();
         for (int m : {0, 15, 30, 45, 60}) {
           std::string label = m == 0 ? std::string("Off") : std::to_string(m) + " min";
           const bool current = (m == 0 && remaining == 0);
           v.push_back({label, current ? "*" : "", [this, m] {
-                         this->sleep_until_ = m == 0 ? 0 : (millis() + static_cast<uint32_t>(m) * 60000u) | 1u;
-                         ESP_LOGI("yoto_menu", "Sleep timer: %d min", m);
+                         this->set_sleep_minutes(m);
                          this->back();
                        }});
         }
@@ -505,6 +546,13 @@ class Menu {
         v.push_back({"Brightness", pct, [this, br] {
                        if (this->set_brightness)
                          this->set_brightness(cycle_(br, {0.25f, 0.5f, 0.75f, 1.0f}));
+                     }});
+        const float mv = this->max_volume ? this->max_volume() : 1.0f;
+        char mvs[8];
+        snprintf(mvs, sizeof(mvs), "%d%%", static_cast<int>(mv * 100.0f + 0.5f));
+        v.push_back({"Max volume", mvs, [this, mv] {
+                       if (this->set_max_volume)
+                         this->set_max_volume(cycle_(mv, {0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f}));
                      }});
         const bool hb = this->hp_boost && this->hp_boost();
         v.push_back({"Headphone boost", on_off_(hb), [this, hb] {
@@ -534,6 +582,11 @@ class Menu {
                          });
                        else
                          this->set_wifi(true);
+                     }});
+        const bool wc = this->wake_clock && this->wake_clock();
+        v.push_back({"Wake clock", on_off_(wc), [this, wc] {
+                       if (this->set_wake_clock)
+                         this->set_wake_clock(!wc);
                      }});
         const int cm = this->card_mode ? this->card_mode() : 0;
         v.push_back({"Offline cards", cm == 1 ? "No Wi-Fi only" : "Always", [this, cm] {
@@ -607,6 +660,7 @@ class Menu {
   std::vector<Station> stations_;
   uint32_t last_input_{0};
   uint32_t sleep_until_{0};
+  bool sleep_fading_{false};
 
   Color fg_{Color(255, 255, 255)};
   Color muted_{Color(150, 150, 150)};
