@@ -10,17 +10,17 @@ Generated on the Yoto – no files, no Wi-Fi, no end.
 | **Pink** | Steady rain |
 | **White** | Bright, like a fan |
 
-Start from the menu (**Sleep sounds**), a card (`noise: brown`) or Home Assistant (play
+Start from the menu (**Bedtime → Sleep sounds**), a card (`noise: brown`) or Home Assistant (play
 media `noise://brown`). Next/previous track changes the colour. They fade in over 2 s.
 
 ## Sleep timer
 
-Menu → **Sleep timer** (15–60 min), or a `cmd: sleep 30` card. The last 45 seconds fade
+Menu → Bedtime → **Sleep timer** (15–60 min), or a `cmd: sleep 30` card. The last 45 seconds fade
 out; then playback stops and the volume goes back to where it was.
 
 ## Wake clock ("OK to wake")
 
-Turn on **Wake clock** (menu → Settings, admin page → Wake clock, or Home Assistant).
+Turn on **Wake clock** (menu → Bedtime, admin page → Bedtime, or Home Assistant).
 
 | Time | Screen |
 | --- | --- |

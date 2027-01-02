@@ -40,7 +40,7 @@ An unknown command shows **Unknown card**.
 
 ## Adding cards
 
-- **From the menu:** Storage → open the folder → **Link a card** → scan. Re-linking a card
+- **From the menu:** Library → open the folder → **Link a card** → scan. Re-linking a card
   moves it.
 - **From the admin page:** Offline cards → scan the card → **Add last scanned card** → fill in
   → Save.

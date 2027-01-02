@@ -10,10 +10,15 @@
 - **Menu styles:** Tiles, Carousel, List and Compact, or Auto to follow the theme. Settings and
   Info always use Compact.
 - Rounded, anti-aliased fonts (Fredoka and Nunito) and Material Design icons.
+- **Tidier menu:** Library, Radio, Bedtime, Toothbrush and Settings. Bedtime holds sleep sounds,
+  the sleep timer, the wake clock and night mode; Settings is split into Sound, Screen,
+  Connections (Wi-Fi and Bluetooth), Cards, Power and Info. The admin page uses the same groups.
+- **Settings lock** (on by default): Settings opens with a 1 s hold of the right knob button; a
+  click shows "Hold right button to open". Turn it off under Settings → Screen.
 - `default_theme` and `default_menu_style` substitutions set what a freshly flashed device
   starts with.
 
-New Home Assistant entity: Menu style.
+New Home Assistant entities: Menu style, Settings lock.
 
 **Check after updating:** the Theme select has new options, so the saved theme maps across
 (Dark → Bubble, Light → Night Sky, Night → Color Blocks, Colourful → Classic). Pick the one you

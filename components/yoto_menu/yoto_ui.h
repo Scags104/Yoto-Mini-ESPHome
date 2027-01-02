@@ -63,6 +63,9 @@ inline constexpr const char *wifi_off = "\U000F092E";
 inline constexpr const char *battery = "\U000F0079";
 inline constexpr const char *battery_charging = "\U000F0084";
 inline constexpr const char *star = "\U000F0AE2";
+inline constexpr const char *lock = "\U000F033E";
+inline constexpr const char *volume = "\U000F057E";
+inline constexpr const char *monitor = "\U000F0379";
 }  // namespace icon
 
 inline Color hex(uint32_t v) { return Color(uint8_t((v >> 16) & 0xFF), uint8_t((v >> 8) & 0xFF), uint8_t(v & 0xFF)); }

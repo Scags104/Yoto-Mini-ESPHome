@@ -48,6 +48,7 @@ TTS and announcements play over the current audio, ducked by 20 dB.
 | Headphone boost, Headphone boost level | Switch / number |
 | Wake clock, Wake sound, Bedtime, Wake time | Switches / selects |
 | Bluetooth, Bluetooth when away, Bluetooth connected | Switches / binary sensor |
+| Settings lock | Switch |
 | Offline cards, Card removed | Selects |
 | Headphones, Last tag | Binary sensor / text |
 | IP, Wi-Fi signal, storage, heap, uptime | Diagnostics |

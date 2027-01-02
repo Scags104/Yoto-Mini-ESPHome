@@ -9,6 +9,7 @@
 | Either knob – click | Play / pause |
 | Left knob – hold 0.8 s | **Full stop** – any source, also stops a phone over Bluetooth |
 | Right knob – hold 3 s | Bluetooth pairing (3 minutes) |
+| Right knob – hold 1 s, menu open | Open a locked Settings |
 | Both knob buttons together | Open / close the menu |
 | Power button – press | Screen on/off |
 | Power button – hold 2 s | Power off (on battery) |
@@ -20,19 +21,26 @@ When stopped, a click resumes the last storage book.
 Open with **both knob buttons together**. Turn to move, **left click = select**, **right
 click = back**. Closes after 30 s.
 
-| Item | What's there |
-| --- | --- |
-| Bluetooth | On/off, pair a phone, Bluetooth when away |
-| Storage | Browse folders; Resume / Play from start / Play this folder / **Link a card** |
-| Radio | Stations from `stations.txt`, by genre |
-| Toothbrush timer | 2 min 15 s with spoken cues |
-| Sleep sounds | Brown, pink or white noise |
-| Sleep timer | Off, 15, 30, 45, 60 min (fades out at the end) |
-| Settings | Screen timeout, auto power-off, brightness, max volume, headphone boost, Wi-Fi, wake clock, offline cards, card removed, theme, menu style, clock style, night mode |
-| Info | Firmware version, IP, Wi-Fi signal, battery, charging, storage free, uptime, ESPHome version |
-| Power | Restart, power off |
+```
+Menu
+├── Library        folders · Resume / Play from start / Play this folder / Link a card
+├── Radio          stations from stations.txt, by genre
+├── Bedtime        Sleep sounds · Sleep timer · Wake clock · Night mode
+├── Toothbrush     2 min 15 s brushing timer
+└── Settings       (locked: hold the right knob button to open)
+    ├── Sound         Max volume · Headphone boost
+    ├── Screen        Brightness · Screen timeout · Theme · Menu style · Clock style · Settings lock
+    ├── Connections   Wi-Fi · Bluetooth · Pair a device · Bluetooth when away
+    ├── Cards         Offline cards · Card removed
+    ├── Power         Auto power-off · Restart · Power off
+    └── Info          Firmware, IP, Wi-Fi signal, battery, charging, storage free, uptime, ESPHome
+```
 
-**Settings → Wi-Fi → Off** is for testing offline behaviour. Wi-Fi comes back from the same
+**Settings lock** (on by default): a click on Settings shows "Hold right button to open";
+hold the right knob button for 1 s to open it. Turn the lock off under Settings → Screen,
+on the admin page or in Home Assistant.
+
+**Settings → Connections → Wi-Fi → Off** is for testing offline behaviour. Wi-Fi comes back from the same
 item or on any restart.
 
 ## Screen
@@ -64,7 +72,7 @@ item or on any restart.
 | List | Full-width coloured rows; the selected one grows |
 | Compact | Six plain rows |
 
-Settings and Info always use Compact. Change both under **Settings**, on the admin page or
+The pages inside Settings (Sound, Screen, Connections, Cards, Power, Info) always use Compact. Change both under **Settings → Screen**, on the admin page or
 in Home Assistant. To choose what a freshly flashed device starts with, set these in your
 `yoto.yaml`:
 

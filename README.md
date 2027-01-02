@@ -210,6 +210,7 @@ I2C: SDA GPIO21, SCL GPIO25. I2S: MCLK GPIO0, BCLK GPIO5, LRCLK GPIO18, DOUT GPI
 | Either knob – click | Play / pause (per source) |
 | Left knob – hold 0.8 s | **Full stop** (any source; also stops the phone over Bluetooth) |
 | Right knob – hold 3 s | Bluetooth pairing (3-minute window) |
+| Right knob – hold 1 s, menu open | Open a locked Settings |
 | Both knob buttons together | Open / close the menu |
 | Power button – press | Screen on/off (closes the menu if open) |
 | Power button – hold 2 s | Power off (on battery) |
@@ -226,18 +227,24 @@ I2C: SDA GPIO21, SCL GPIO25. I2S: MCLK GPIO0, BCLK GPIO5, LRCLK GPIO18, DOUT GPI
 Open with **both knob buttons together**. Turn either knob to move, **left click = select**,
 **right click = back**. Closes after 30 s without input.
 
-- **Bluetooth** – on/off, pair new device, Bluetooth when away
-- **Storage** – browse folders; *Resume* / *Play from start* / *Play this folder* /
-  *Link a card*; play a file
-- **Radio** – internet radio stations from `stations.txt`
-- **Toothbrush timer** – start the 2 min 15 s brushing timer
-- **Sleep sounds** – brown, pink or white noise
-- **Sleep timer** – Off, 15, 30, 45, 60 min
-- **Settings** – screen timeout, auto power-off, brightness, max volume, headphone boost,
-  Wi-Fi, wake clock, offline cards, card removed, theme, menu style, clock style, night mode
-- **Info** – firmware version, IP address, Wi-Fi signal, battery, charging, storage free,
-  uptime, ESPHome version
-- **Power** – restart, power off (with confirmation)
+```
+Menu
+├── Library        folders · Resume / Play from start / Play this folder / Link a card
+├── Radio          stations from stations.txt, by genre
+├── Bedtime        Sleep sounds · Sleep timer · Wake clock · Night mode
+├── Toothbrush     2 min 15 s brushing timer
+└── Settings       (locked: hold the right knob button to open)
+    ├── Sound         Max volume · Headphone boost
+    ├── Screen        Brightness · Screen timeout · Theme · Menu style · Clock style · Settings lock
+    ├── Connections   Wi-Fi · Bluetooth · Pair a device · Bluetooth when away
+    ├── Cards         Offline cards · Card removed
+    ├── Power         Auto power-off · Restart · Power off
+    └── Info          Firmware, IP, Wi-Fi signal, battery, charging, storage free, uptime, ESPHome
+```
+
+**Settings lock** (on by default): a click on Settings shows "Hold right button to open";
+hold the right knob button for 1 s to open it. Turn the lock off under Settings → Screen,
+on the admin page or in Home Assistant.
 
 ---
 
@@ -269,6 +276,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | Theme, Menu style, Clock style | Selects |
 | Night mode, Night mode start/end, Night mode brightness | Switch / numbers |
 | Bluetooth, Bluetooth when away | Switches |
+| Settings lock | Switch |
 | Bluetooth connected, Bluetooth source | Binary sensor / text |
 | Headphones | Binary sensor |
 | Maximum volume, Night maximum volume | Number (10–100 %) |
@@ -491,7 +499,7 @@ Cards listed in `cards.txt` (top level of the storage) play straight from the Yo
 Home Assistant or internet needed (radio still needs Wi-Fi). Cards that aren't listed go to
 Home Assistant as before.
 
-The **Offline cards** setting (menu → Settings, admin page → Cards, or Home Assistant) picks
+The **Offline cards** setting (menu → Settings → Cards, admin page → Cards, or Home Assistant) picks
 when `cards.txt` is used:
 
 | Mode | On Wi-Fi | No Wi-Fi |
@@ -526,12 +534,12 @@ when `cards.txt` is used:
   doesn't matter.
 - **Name** is optional (`UID | what to play` works too); it's shown on screen when the card
   is scanned. UIDs match with or without dashes, in any case.
-- **Linking from the menu:** Storage → open a folder → *Link a card* → scan the card. The line
+- **Linking from the menu:** Library → open a folder → *Link a card* → scan the card. The line
   is added to `cards.txt` for you (scanning an already-linked card moves it to the new folder).
 - **Linking from the admin page:** *Offline cards* opens `cards.txt` in the editor. Scan a
   card, press *Add last scanned card*, fill in the name and what to play, then *Save*.
   The UID is also shown as **Last tag** in Home Assistant and on the Overview page.
-- **Card removed** (menu → Settings, admin page → Cards, or Home Assistant):
+- **Card removed** (menu → Settings → Cards, admin page → Cards, or Home Assistant):
   - *Keep playing* (default): nothing happens.
   - *Pause*: pauses; putting the **same card** back resumes.
   - *Stop*: full stop, like holding the left knob.
@@ -546,7 +554,7 @@ when `cards.txt` is used:
 - If a listed folder, file or station is missing, the screen shows **Not found** and the log
   says which.
 - Cards are ignored while the toothbrush timer runs.
-- **Testing without Wi-Fi:** menu → Settings → **Wi-Fi** → Off (asks to confirm). Home
+- **Testing without Wi-Fi:** menu → Settings → Connections → **Wi-Fi** → Off (asks to confirm). Home
   Assistant, the admin page and Music Assistant are unreachable until you turn it back on in the
   same menu, or restart the Yoto (Wi-Fi is always on after a restart). With *Bluetooth when
   away* on, Bluetooth switches on after 2 minutes without Wi-Fi, as it would away from home.
@@ -555,7 +563,7 @@ when `cards.txt` is used:
 
 ## Headphone boost
 
-Turn on **Headphone boost** (menu → Settings, the admin page's Sound page, or Home Assistant).
+Turn on **Headphone boost** (menu → Settings → Sound, the admin page's Sound page, or Home Assistant).
 With headphones in and the volume at 100 %, keep turning the left knob to go past 100 %; the
 screen shows the boost in amber. Turning back down steps the boost off first, then lowers the
 volume as normal.
@@ -575,7 +583,7 @@ Please mind young ears: 200 % is a big jump over the normal maximum.
 
 ## Volume limit
 
-**Maximum volume** (menu → Settings, admin page → Sound, or Home Assistant) caps the volume
+**Maximum volume** (menu → Settings → Sound, admin page → Sound, or Home Assistant) caps the volume
 from every source: the knob, Home Assistant, Music Assistant and Bluetooth. Anything asking
 for more is turned down to the limit. **Night maximum volume** is a lower cap while night
 mode is on; when night mode starts, a louder volume is turned down to it. 100 % means no
@@ -589,11 +597,11 @@ With a maximum below 100 %, the headphone boost can't be reached (the knob never
 
 **Sleep sounds** are generated on the Yoto itself, so they need no files or Wi-Fi and never
 end: **brown** (deep, like a waterfall – usually the most restful), **pink** (like steady
-rain) and **white** (bright, like a fan). Start them from the menu (*Sleep sounds*), a card
+rain) and **white** (bright, like a fan). Start them from the menu (*Bedtime → Sleep sounds*), a card
 (`noise: brown`), or Home Assistant (play media `noise://brown`). They fade in over 2 seconds;
 next/previous track (on the Yoto or in Home Assistant) changes the colour.
 
-The **sleep timer** (menu → *Sleep timer*, or a `cmd: sleep 30` card) now fades the volume out
+The **sleep timer** (menu → *Bedtime → Sleep timer*, or a `cmd: sleep 30` card) now fades the volume out
 over its last 45 seconds, then stops playback and puts the volume back for next time.
 Setting or cancelling the timer during the fade restores the volume straight away.
 
@@ -601,7 +609,7 @@ Setting or cancelling the timer during the fade restores the volume straight awa
 
 ## Wake clock
 
-An "OK to wake" clock for little ones. With **Wake clock** on (menu → Settings, admin page →
+An "OK to wake" clock for little ones. With **Wake clock** on (menu → Bedtime, admin page →
 Wake clock, or Home Assistant):
 
 - from **Bedtime** the screen shows a moon and *Time to sleep*;

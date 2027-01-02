@@ -100,6 +100,8 @@ esphome:
           m.set_night_auto = [](bool on) { if (on) id(night_auto).turn_on(); else id(night_auto).turn_off(); };
           m.restart = []() { App.safe_reboot(); };
           m.power_off = []() { id(power_off).execute(); };
+          m.settings_locked = []() { return id(settings_lock).state; };
+          m.set_settings_lock = [](bool on) { if (on) id(settings_lock).turn_on(); else id(settings_lock).turn_off(); };
           m.info = []() {
             std::vector<std::pair<std::string, std::string>> v;
             char buf[32];
@@ -187,6 +189,13 @@ pca6416a:
     address: 0x20
 
 switch:
+  - platform: template
+    id: settings_lock
+    name: "Settings lock"
+    icon: mdi:lock
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
   - platform: template
     id: wake_clock
     name: "Wake clock"
@@ -590,6 +599,16 @@ binary_sensor:
                       - homeassistant.event:
                           event: esphome.yoto_button
                           data: { button: right, action: press }
+      - timing:
+          - ON for at least 1s
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(chord_used) && yoto_menu::menu.is_open();'
+              then:
+                - lambda: |-
+                    yoto_menu::menu.hold_back();
+                    id(screen_dirty) = true;
       - timing:
           - ON for at least 3s
         then:
@@ -1828,17 +1847,17 @@ font:
     id: icon_s
     size: 20
     bpp: 4
-    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2"]
+    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2", "\U000F033E", "\U000F057E", "\U000F0379"]
   - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf"
     id: icon_m
     size: 30
     bpp: 4
-    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2"]
+    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2", "\U000F033E", "\U000F057E", "\U000F0379"]
   - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf"
     id: icon_l
     size: 48
     bpp: 4
-    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2"]
+    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2", "\U000F033E", "\U000F057E", "\U000F0379"]
 
 display:
   - platform: mipi_spi

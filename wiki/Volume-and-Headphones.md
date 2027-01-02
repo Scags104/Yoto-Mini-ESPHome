@@ -8,7 +8,7 @@
 | **Night maximum volume** | A lower cap while night mode is on (100 % = same as maximum) |
 
 Anything louder is turned down to the limit, including when night mode starts. Both start at
-100 % (no limit). Set them from the menu (Settings → Max volume), the admin page's Sound
+100 % (no limit). Set them from the menu (Settings → Sound → Max volume), the admin page's Sound
 page, or Home Assistant.
 
 ## Headphone boost

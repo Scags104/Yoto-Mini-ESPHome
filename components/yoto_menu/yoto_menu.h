@@ -46,7 +46,24 @@ struct Item {
   const char *icon{nullptr};     // shown by the tiles, carousel and list styles
 };
 
-enum class Page : uint8_t { ROOT, BLUETOOTH, STORAGE, LINK, RADIO, RADIO_GENRE, NOISE, SLEEP, SETTINGS, INFO, POWER, CONFIRM };
+enum class Page : uint8_t {
+  ROOT,
+  STORAGE,
+  LINK,
+  RADIO,
+  RADIO_GENRE,
+  BEDTIME,
+  NOISE,
+  SLEEP,
+  SETTINGS,
+  SOUND,
+  SCREEN,
+  CONNECTIONS,
+  CARDS,
+  POWER,
+  INFO,
+  CONFIRM
+};
 
 static constexpr uint32_t SLEEP_FADE_MS = 45000;  // fade out over the sleep timer's last 45 s
 
@@ -99,12 +116,15 @@ class Menu {
 
   std::function<void()> restart;
   std::function<void()> power_off;
+  std::function<bool()> settings_locked;  // Settings opens only with a hold of the right knob
+  std::function<void(bool)> set_settings_lock;
 
   // ---- Navigation ---------------------------------------------------------------
   bool is_open() const { return this->open_; }
 
   void open() {
     this->open_ = true;
+    this->toast_until_ = 0;
     this->page_ = Page::ROOT;
     this->sel_ = 0;
     this->top_ = 0;
@@ -128,6 +148,7 @@ class Menu {
     if (n == 0)
       return;
     this->sel_ = std::max(0, std::min(n - 1, this->sel_ + delta));
+    this->toast_until_ = 0;
     this->clamp_scroll_(n);
     this->touch_();
   }
@@ -141,10 +162,29 @@ class Menu {
       items[this->sel_].action();
   }
 
+  // Right knob held: opens a locked Settings when it is selected in the main menu
+  void hold_back() {
+    if (!this->open_)
+      return;
+    this->touch_();
+    if (this->page_ != Page::ROOT)
+      return;
+    auto items = this->build_();
+    if (this->sel_ >= 0 && this->sel_ < static_cast<int>(items.size()) && items[this->sel_].label == "Settings")
+      this->enter_(Page::SETTINGS);
+  }
+
+  // Short message over the menu, e.g. "Hold right button to open"
+  void toast(const std::string &text, uint32_t ms = 2500) {
+    this->toast_text_ = text;
+    this->toast_until_ = (millis() + ms) | 1u;
+  }
+
   void back() {
     if (!this->open_)
       return;
     this->touch_();
+    this->toast_until_ = 0;
     if (this->stack_.empty()) {
       this->close();
       return;
@@ -198,7 +238,9 @@ class Menu {
   void draw(Display &it, const yoto_ui::Theme &th, const yoto_ui::Fonts &f, int style, const yoto_ui::Status &st) {
     auto items = this->build_();
     const int n = static_cast<int>(items.size());
-    const bool big = this->page_ != Page::SETTINGS && this->page_ != Page::INFO && this->page_ != Page::LINK;
+    const bool big = this->page_ == Page::ROOT || this->page_ == Page::STORAGE || this->page_ == Page::RADIO ||
+                     this->page_ == Page::RADIO_GENRE || this->page_ == Page::BEDTIME || this->page_ == Page::NOISE ||
+                     this->page_ == Page::SLEEP || this->page_ == Page::SETTINGS || this->page_ == Page::CONFIRM;
     this->style_ = big ? yoto_ui::resolve_style(style, th.id) : yoto_ui::STYLE_COMPACT;
     if (this->sel_ >= n)
       this->sel_ = std::max(0, n - 1);
@@ -213,9 +255,8 @@ class Menu {
     }
     if (n == 0) {
       yoto_ui::text(it, 120, 130, f.title, th.muted, th.bg, TextAlign::CENTER, "Empty");
-      return;
-    }
-    switch (this->style_) {
+    } else {
+      switch (this->style_) {
       case yoto_ui::STYLE_TILES:
         this->draw_tiles_(it, th, f, items);
         break;
@@ -228,6 +269,21 @@ class Menu {
       default:
         this->draw_compact_(it, th, f, items);
         break;
+      }
+    }
+    if (this->toast_until_ != 0 && static_cast<int32_t>(millis() - this->toast_until_) < 0) {
+      auto lines = yoto_ui::wrap(it, f.body, this->toast_text_, 176, 2);
+      const int h = lines.size() > 1 ? 86 : 66, y = 232 - h;
+      yoto_ui::rrect(it, 17, y - 3, 206, h + 6, 25, th.bg);
+      yoto_ui::rrect(it, 20, y, 200, h, 22, th.ink);
+      yoto_ui::icon_at(it, 120, y + 20, f.icon_m, icon::lock, th.bg, th.ink);
+      int ly = y + 46;
+      for (auto &l : lines) {
+        yoto_ui::text(it, 120, ly, f.body, th.bg, th.ink, TextAlign::CENTER, l);
+        ly += 21;
+      }
+    } else {
+      this->toast_until_ = 0;
     }
   }
 
@@ -432,6 +488,7 @@ class Menu {
 
   void enter_(Page p, const std::string &path = "") {
     this->stack_.push_back({this->page_, this->path_, this->sel_, this->top_});
+    this->toast_until_ = 0;
     this->page_ = p;
     this->path_ = path;
     this->sel_ = 0;
@@ -494,11 +551,9 @@ class Menu {
     switch (this->page_) {
       case Page::ROOT:
         return "Menu";
-      case Page::BLUETOOTH:
-        return "Bluetooth";
       case Page::STORAGE: {
         if (this->path_.empty() || this->path_ == "/")
-          return "Storage";
+          return "Library";
         return this->path_.substr(this->path_.rfind('/') + 1);
       }
       case Page::LINK:
@@ -507,16 +562,26 @@ class Menu {
         return "Radio";
       case Page::RADIO_GENRE:
         return this->path_;
+      case Page::BEDTIME:
+        return "Bedtime";
       case Page::NOISE:
         return "Sleep sounds";
       case Page::SLEEP:
         return "Sleep timer";
       case Page::SETTINGS:
         return "Settings";
-      case Page::INFO:
-        return "Info";
+      case Page::SOUND:
+        return "Sound";
+      case Page::SCREEN:
+        return "Screen";
+      case Page::CONNECTIONS:
+        return "Connections";
+      case Page::CARDS:
+        return "Cards";
       case Page::POWER:
         return "Power";
+      case Page::INFO:
+        return "Info";
       case Page::CONFIRM:
         return this->confirm_title_;
     }
@@ -550,44 +615,43 @@ class Menu {
     std::vector<Item> v;
     switch (this->page_) {
       case Page::ROOT: {
-        v.push_back({"Storage", ">", [this] { this->enter_(Page::STORAGE, "/"); }, icon::folder_music});
+        v.push_back({"Library", ">", [this] { this->enter_(Page::STORAGE, "/"); }, icon::folder_music});
         v.push_back({"Radio", ">", [this] { this->enter_(Page::RADIO); }, icon::radio});
+        v.push_back({"Bedtime", ">", [this] { this->enter_(Page::BEDTIME); }, icon::night});
         v.push_back({"Toothbrush", "", [this] {
                        if (this->start_toothbrush)
                          this->start_toothbrush();
                        this->close();
                      }, icon::toothbrush});
+        const bool locked = this->settings_locked && this->settings_locked();
+        v.push_back({"Settings", ">", [this, locked] {
+                       if (locked)
+                         this->toast("Hold right button to open");
+                       else
+                         this->enter_(Page::SETTINGS);
+                     }, locked ? icon::lock : icon::cog});
+        break;
+      }
+
+      case Page::BEDTIME: {
+        v.push_back({"Sleep sounds", ">", [this] { this->enter_(Page::NOISE); }, icon::waves});
         std::string sleep = "Off";
         if (const uint32_t s = this->sleep_remaining_s()) {
           char buf[16];
           snprintf(buf, sizeof(buf), "%u min", static_cast<unsigned>((s + 59) / 60));
           sleep = buf;
         }
-        v.push_back({"Sleep sounds", ">", [this] { this->enter_(Page::NOISE); }, icon::night});
         v.push_back({"Sleep timer", sleep, [this] { this->enter_(Page::SLEEP); }, icon::timer});
-        v.push_back({"Bluetooth", ">", [this] { this->enter_(Page::BLUETOOTH); }, icon::bluetooth});
-        v.push_back({"Settings", ">", [this] { this->enter_(Page::SETTINGS); }, icon::cog});
-        v.push_back({"Info", ">", [this] { this->enter_(Page::INFO); }, icon::info});
-        v.push_back({"Power", ">", [this] { this->enter_(Page::POWER); }, icon::power});
-        break;
-      }
-
-      case Page::BLUETOOTH: {
-        const bool on = this->bt_enabled && this->bt_enabled();
-        v.push_back({"Bluetooth", on_off_(on), [this, on] {
-                       if (this->set_bt)
-                         this->set_bt(!on);
-                     }, on ? icon::bluetooth : icon::bluetooth_off});
-        v.push_back({"Pair new device", "", [this] {
-                       if (this->bt_pair)
-                         this->bt_pair();
-                       this->close();  // show the pairing screen
-                     }, icon::bluetooth_connect});
-        const bool away = this->away_mode && this->away_mode();
-        v.push_back({"Bluetooth when away", on_off_(away), [this, away] {
-                       if (this->set_away)
-                         this->set_away(!away);
-                     }, icon::wifi_off});
+        const bool wc = this->wake_clock && this->wake_clock();
+        v.push_back({"Wake clock", on_off_(wc), [this, wc] {
+                       if (this->set_wake_clock)
+                         this->set_wake_clock(!wc);
+                     }, icon::sun});
+        const bool na = this->night_auto && this->night_auto();
+        v.push_back({"Night mode", na ? "Auto" : "Off", [this, na] {
+                       if (this->set_night_auto)
+                         this->set_night_auto(!na);
+                     }, icon::moon});
         break;
       }
 
@@ -634,7 +698,7 @@ class Menu {
 
       case Page::LINK: {
         const std::string &t = this->link_target_;
-        const std::string name = t == "/" ? std::string("Storage") : t.substr(t.rfind('/') + 1);
+        const std::string name = t == "/" ? std::string("Library") : t.substr(t.rfind('/') + 1);
         v.push_back({"Scan a card now", "", nullptr});
         v.push_back({name, "", nullptr});
         v.push_back({"Cancel", "", [this] {
@@ -702,23 +766,16 @@ class Menu {
       }
 
       case Page::SETTINGS: {
-        const float st = this->screen_timeout ? this->screen_timeout() : 0;
-        v.push_back({"Screen timeout", minutes_(st, "Never"), [this, st] {
-                       if (this->set_screen_timeout)
-                         this->set_screen_timeout(cycle_(st, {0, 1, 2, 5, 10}));
-                     }});
-        const float ao = this->auto_off ? this->auto_off() : 0;
-        v.push_back({"Auto power-off", minutes_(ao, "Never"), [this, ao] {
-                       if (this->set_auto_off)
-                         this->set_auto_off(cycle_(ao, {0, 5, 10, 15, 30, 60}));
-                     }});
-        const float br = this->brightness ? this->brightness() : 1.0f;
-        char pct[8];
-        snprintf(pct, sizeof(pct), "%d%%", static_cast<int>(br * 100.0f + 0.5f));
-        v.push_back({"Brightness", pct, [this, br] {
-                       if (this->set_brightness)
-                         this->set_brightness(cycle_(br, {0.25f, 0.5f, 0.75f, 1.0f}));
-                     }});
+        v.push_back({"Sound", ">", [this] { this->enter_(Page::SOUND); }, icon::volume});
+        v.push_back({"Screen", ">", [this] { this->enter_(Page::SCREEN); }, icon::monitor});
+        v.push_back({"Connections", ">", [this] { this->enter_(Page::CONNECTIONS); }, icon::wifi_4});
+        v.push_back({"Cards", ">", [this] { this->enter_(Page::CARDS); }, icon::card});
+        v.push_back({"Power", ">", [this] { this->enter_(Page::POWER); }, icon::power});
+        v.push_back({"Info", ">", [this] { this->enter_(Page::INFO); }, icon::info});
+        break;
+      }
+
+      case Page::SOUND: {
         const float mv = this->max_volume ? this->max_volume() : 1.0f;
         char mvs[8];
         snprintf(mvs, sizeof(mvs), "%d%%", static_cast<int>(mv * 100.0f + 0.5f));
@@ -730,6 +787,22 @@ class Menu {
         v.push_back({"Headphone boost", on_off_(hb), [this, hb] {
                        if (this->set_hp_boost)
                          this->set_hp_boost(!hb);
+                     }});
+        break;
+      }
+
+      case Page::SCREEN: {
+        const float br = this->brightness ? this->brightness() : 1.0f;
+        char pct[8];
+        snprintf(pct, sizeof(pct), "%d%%", static_cast<int>(br * 100.0f + 0.5f));
+        v.push_back({"Brightness", pct, [this, br] {
+                       if (this->set_brightness)
+                         this->set_brightness(cycle_(br, {0.25f, 0.5f, 0.75f, 1.0f}));
+                     }});
+        const float st = this->screen_timeout ? this->screen_timeout() : 0;
+        v.push_back({"Screen timeout", minutes_(st, "Never"), [this, st] {
+                       if (this->set_screen_timeout)
+                         this->set_screen_timeout(cycle_(st, {0, 1, 2, 5, 10}));
                      }});
         static const char *const THEMES[] = {"Bubble", "Night Sky", "Color Blocks", "Classic"};
         const int th = this->theme ? this->theme() : 0;
@@ -749,6 +822,15 @@ class Menu {
                        if (this->set_clock_style)
                          this->set_clock_style((cs + 1) % 3);
                      }});
+        const bool lk = this->settings_locked && this->settings_locked();
+        v.push_back({"Settings lock", on_off_(lk), [this, lk] {
+                       if (this->set_settings_lock)
+                         this->set_settings_lock(!lk);
+                     }});
+        break;
+      }
+
+      case Page::CONNECTIONS: {
         const bool wf = !this->wifi_on || this->wifi_on();
         v.push_back({"Wi-Fi", on_off_(wf), [this, wf] {
                        if (!this->set_wifi)
@@ -761,11 +843,25 @@ class Menu {
                        else
                          this->set_wifi(true);
                      }});
-        const bool wc = this->wake_clock && this->wake_clock();
-        v.push_back({"Wake clock", on_off_(wc), [this, wc] {
-                       if (this->set_wake_clock)
-                         this->set_wake_clock(!wc);
+        const bool on = this->bt_enabled && this->bt_enabled();
+        v.push_back({"Bluetooth", on_off_(on), [this, on] {
+                       if (this->set_bt)
+                         this->set_bt(!on);
                      }});
+        v.push_back({"Pair a device", "", [this] {
+                       if (this->bt_pair)
+                         this->bt_pair();
+                       this->close();  // show the pairing screen
+                     }});
+        const bool away = this->away_mode && this->away_mode();
+        v.push_back({"Bluetooth when away", on_off_(away), [this, away] {
+                       if (this->set_away)
+                         this->set_away(!away);
+                     }});
+        break;
+      }
+
+      case Page::CARDS: {
         const int cm = this->card_mode ? this->card_mode() : 0;
         v.push_back({"Offline cards", cm == 1 ? "No Wi-Fi only" : "Always", [this, cm] {
                        if (this->set_card_mode)
@@ -777,28 +873,15 @@ class Menu {
                        if (this->set_card_removed)
                          this->set_card_removed((cr + 1) % 3);
                      }});
-        const bool na = this->night_auto && this->night_auto();
-        v.push_back({"Night mode", na ? "Auto" : "Off", [this, na] {
-                       if (this->set_night_auto)
-                         this->set_night_auto(!na);
-                     }});
-        break;
-      }
-
-      case Page::INFO: {
-        if (this->info) {
-          for (auto &kv : this->info())
-            v.push_back({kv.first, kv.second, nullptr});
-        }
-        if (const uint32_t s = this->sleep_remaining_s()) {
-          char buf[16];
-          snprintf(buf, sizeof(buf), "%u:%02u", static_cast<unsigned>(s / 60), static_cast<unsigned>(s % 60));
-          v.push_back({"Sleep timer", buf, nullptr});
-        }
         break;
       }
 
       case Page::POWER: {
+        const float ao = this->auto_off ? this->auto_off() : 0;
+        v.push_back({"Auto power-off", minutes_(ao, "Never"), [this, ao] {
+                       if (this->set_auto_off)
+                         this->set_auto_off(cycle_(ao, {0, 5, 10, 15, 30, 60}));
+                     }});
         v.push_back({"Restart", "", [this] {
                        this->confirm_("Restart?", "Yes, restart", [this] {
                          if (this->restart)
@@ -812,6 +895,19 @@ class Menu {
                            this->power_off();
                        });
                      }, icon::power});
+        break;
+      }
+
+      case Page::INFO: {
+        if (this->info) {
+          for (auto &kv : this->info())
+            v.push_back({kv.first, kv.second, nullptr});
+        }
+        if (const uint32_t s = this->sleep_remaining_s()) {
+          char buf[16];
+          snprintf(buf, sizeof(buf), "%u:%02u", static_cast<unsigned>(s / 60), static_cast<unsigned>(s % 60));
+          v.push_back({"Sleep timer", buf, nullptr});
+        }
         break;
       }
 
@@ -843,6 +939,8 @@ class Menu {
   int style_{yoto_ui::STYLE_COMPACT};
 
   std::string link_target_;
+  std::string toast_text_;
+  uint32_t toast_until_{0};
   std::string confirm_title_, confirm_yes_;
   std::function<void()> confirm_action_;
 };
