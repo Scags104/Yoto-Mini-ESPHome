@@ -313,6 +313,7 @@ switch:
 external_components:
   - source: ${yoto_components}
     components: [yoto_cr95hf, yoto_aw88194, yoto_battery, yoto_storage, yoto_menu, yoto_encoder]
+    refresh: always
   - source: github://cociweb/a2dp-sink@691570c62c0a07f0bb7acee24fd4a7ffede6bd52
     components: [a2dp, a2dp_sink, a2dp_avrcp]
 

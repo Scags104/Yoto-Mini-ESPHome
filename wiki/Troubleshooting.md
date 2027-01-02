@@ -17,6 +17,7 @@
 | Wake clock screen turns off overnight | The Yoto powered off on battery – use USB power |
 | New setting range doesn't show after updating | Still on the old build: Clean Build Files, reinstall, check the compile time on the device page |
 | Strange behaviour after config changes | ESPHome → **Clean Build Files**, then Install |
+| Build error "has no member named …" after updating | An old copy of the components is cached – delete `.esphome/external_components` in the ESPHome config folder and install again |
 | Build error about the amp files | The download failed – see *Amp files* in [Installing](Installing) |
 
 For anything else, open an [issue](https://github.com/Scags104/Yoto-Mini-ESPHome/issues) with
