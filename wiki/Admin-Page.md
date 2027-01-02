@@ -7,7 +7,7 @@ device page. Log in with `yoto_admin_user` / `yoto_admin_password` from `secrets
 | --- | --- |
 | Overview | Player, volume, battery, charging, Wi-Fi, storage, all sensors |
 | Backup | Download or restore all settings plus `cards.txt` and `stations.txt` |
-| Display | Theme, clock, screen, night mode |
+| Display | Theme, menu style, clock, screen, night mode |
 | Sound | Volume, volume limits, headphone boost |
 | Power & Battery | Charge limit, auto power-off |
 | Wake clock | Wake clock, bedtime, wake time, wake sound |

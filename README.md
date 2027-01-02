@@ -83,9 +83,17 @@ pages for installing, cards, bedtime features, Home Assistant and troubleshootin
 - Volume overlay, card feedback, Bluetooth pairing screen
 - Status bar: headphones, Wi-Fi signal, Bluetooth, battery %/icon
 - Screen timeout after inactivity; brightness control
-- **Themes:** Dark, Light, Night (dim red, sleep-friendly), Colourful
+- **Themes:** Bubble (soft pastels), Night Sky (calm navy), Color Blocks (bold colour), and
+  Classic (the original look). Switch from the menu, the admin page or Home Assistant.
+- **Menu styles:** Tiles, Carousel, List or Compact, or Auto (follows the theme)
 - **Clock styles:** Digital, Analog (clock face with hands), Minimal
-- **Night mode:** automatically switches to the Night theme and dims the screen between set hours
+- **Night mode:** automatically switches to the Night Sky theme and dims the screen between set hours
+
+| Bubble | Night Sky | Color Blocks |
+| --- | --- | --- |
+| ![Bubble](Screenshots/theme-bubble.png) | ![Night Sky](Screenshots/theme-night-sky.png) | ![Color Blocks](Screenshots/theme-color-blocks.png) |
+
+![Menu styles: Tiles, Carousel, List, Compact](Screenshots/menu-styles.png)
 - **Wake clock** ("OK to wake"): a moon from bedtime, a sun at the wake time, optional chime
 
 ### Power & battery
@@ -226,7 +234,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 - **Sleep sounds** – brown, pink or white noise
 - **Sleep timer** – Off, 15, 30, 45, 60 min
 - **Settings** – screen timeout, auto power-off, brightness, max volume, headphone boost,
-  Wi-Fi, wake clock, offline cards, card removed, theme, clock style, night mode
+  Wi-Fi, wake clock, offline cards, card removed, theme, menu style, clock style, night mode
 - **Info** – firmware version, IP address, Wi-Fi signal, battery, charging, storage free,
   uptime, ESPHome version
 - **Power** – restart, power off (with confirmation)
@@ -258,7 +266,7 @@ Open with **both knob buttons together**. Turn either knob to move, **left click
 | Charge limit | Number (60–100 %, 100 = off) |
 | Auto power-off, Screen timeout | Numbers (minutes, 0 = never) |
 | Screen | Light (backlight + brightness) |
-| Theme, Clock style | Selects |
+| Theme, Menu style, Clock style | Selects |
 | Night mode, Night mode start/end, Night mode brightness | Switch / numbers |
 | Bluetooth, Bluetooth when away | Switches |
 | Bluetooth connected, Bluetooth source | Binary sensor / text |

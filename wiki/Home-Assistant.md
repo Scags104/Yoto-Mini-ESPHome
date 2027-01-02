@@ -42,7 +42,7 @@ TTS and announcements play over the current audio, ducked by 20 dB.
 | Battery, Battery voltage, Charging, USB power | Sensors |
 | Charge limit, Auto power-off, Screen timeout | Numbers |
 | Screen | Light (backlight) |
-| Theme, Clock style | Selects |
+| Theme, Menu style, Clock style | Selects |
 | Night mode (+ start, end, brightness) | Switch / numbers |
 | Maximum volume, Night maximum volume | Numbers |
 | Headphone boost, Headphone boost level | Switch / number |

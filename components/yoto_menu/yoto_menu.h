@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "esphome/components/display/display.h"
+#include "esphome/components/yoto_menu/yoto_ui.h"
 #include "esphome/components/yoto_storage/yoto_storage.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
@@ -36,10 +37,13 @@ static constexpr int ROWS = 6;
 static constexpr int ROW_H = 30;
 static constexpr int LIST_Y = 60;
 
+namespace icon = yoto_ui::icon;
+
 struct Item {
   std::string label;
   std::string value;             // shown right-aligned, e.g. "On", "15 min", ">"
   std::function<void()> action;  // run on select (empty = not selectable)
+  const char *icon{nullptr};     // shown by the tiles, carousel and list styles
 };
 
 enum class Page : uint8_t { ROOT, BLUETOOTH, STORAGE, LINK, RADIO, RADIO_GENRE, NOISE, SLEEP, SETTINGS, INFO, POWER, CONFIRM };
@@ -76,8 +80,10 @@ class Menu {
   std::function<float()> brightness;  // 0..1
   std::function<void(float)> set_brightness;
   std::function<std::vector<std::pair<std::string, std::string>>()> info;
-  std::function<int()> theme;              // 0 Dark, 1 Light, 2 Night, 3 Colourful
+  std::function<int()> theme;              // 0 Bubble, 1 Night Sky, 2 Color Blocks, 3 Classic
   std::function<void(int)> set_theme;
+  std::function<int()> menu_style;         // 0 Auto, 1 Tiles, 2 Carousel, 3 List, 4 Compact
+  std::function<void(int)> set_menu_style;
   std::function<int()> clock_style;        // 0 Digital, 1 Analog, 2 Minimal
   std::function<void(int)> set_clock_style;
   std::function<bool()> hp_boost;           // headphone volume boost
@@ -91,13 +97,6 @@ class Menu {
   std::function<int()> card_mode;          // 0 Always local, 1 Only without Wi-Fi
   std::function<void(int)> set_card_mode;
 
-  // Colours used when drawing (set from the active theme before draw())
-  void set_palette(Color fg, Color muted, Color highlight, Color dim) {
-    this->fg_ = fg;
-    this->muted_ = muted;
-    this->hl_ = highlight;
-    this->dim_ = dim;
-  }
   std::function<void()> restart;
   std::function<void()> power_off;
 
@@ -195,49 +194,40 @@ class Menu {
     return left > 0 ? static_cast<uint32_t>(left) / 1000 : 0;
   }
 
-  // ---- Drawing (below the 32 px status bar) -------------------------------------
-  void draw(Display &it, BaseFont *item_font, BaseFont *small_font) {
-    const Color WHITE = this->fg_, GREY = this->muted_, HL = this->hl_, DIM = this->dim_;
+  // ---- Drawing (whole screen, status bar included) --------------------------------
+  void draw(Display &it, const yoto_ui::Theme &th, const yoto_ui::Fonts &f, int style, const yoto_ui::Status &st) {
     auto items = this->build_();
     const int n = static_cast<int>(items.size());
+    const bool big = this->page_ != Page::SETTINGS && this->page_ != Page::INFO && this->page_ != Page::LINK;
+    this->style_ = big ? yoto_ui::resolve_style(style, th.id) : yoto_ui::STYLE_COMPACT;
     if (this->sel_ >= n)
       this->sel_ = std::max(0, n - 1);
     this->clamp_scroll_(n);
-
-    it.print(120, 46, small_font, GREY, TextAlign::CENTER, this->title_().c_str());
-
+    it.fill(th.bg);
+    const std::string title = this->title_();
+    if (this->style_ == yoto_ui::STYLE_COMPACT) {
+      yoto_ui::status_bar(it, th, f, st, th.status_ink, th.bg);
+      yoto_ui::text(it, 120, 46, f.body, th.muted, th.bg, TextAlign::CENTER, yoto_ui::ellipsize(it, f.body, title, 220));
+    } else {
+      yoto_ui::status_bar(it, th, f, st, th.status_ink, th.bg, title);
+    }
     if (n == 0) {
-      it.print(120, 130, item_font, GREY, TextAlign::CENTER, "Empty");
+      yoto_ui::text(it, 120, 130, f.title, th.muted, th.bg, TextAlign::CENTER, "Empty");
       return;
     }
-
-    for (int i = this->top_; i < std::min(n, this->top_ + ROWS); i++) {
-      const int y = LIST_Y + (i - this->top_) * ROW_H;
-      const int cy = y + ROW_H / 2 - 1;
-      const bool selected = i == this->sel_;
-      const Item &item = items[i];
-      if (selected)
-        it.filled_rectangle(4, y, 228, ROW_H - 2, HL);
-
-      int value_w = 0;
-      if (!item.value.empty()) {
-        int x1, y1, h;
-        it.get_text_bounds(226, cy, item.value.c_str(), small_font, TextAlign::CENTER_RIGHT, &x1, &y1, &value_w, &h);
-        it.print(226, cy, small_font, selected ? WHITE : GREY, TextAlign::CENTER_RIGHT, item.value.c_str());
-      }
-      const int max_w = 226 - 10 - value_w - (value_w ? 8 : 0);
-      const std::string label = this->fit_(it, item_font, item.label, max_w, selected);
-      it.print(10, cy, item_font, item.action || this->page_ == Page::INFO ? WHITE : GREY, TextAlign::CENTER_LEFT,
-               label.c_str());
-    }
-
-    // Scroll bar for long lists
-    if (n > ROWS) {
-      const int track_h = ROWS * ROW_H - 4;
-      const int bar_h = std::max(12, track_h * ROWS / n);
-      const int bar_y = LIST_Y + (track_h - bar_h) * this->top_ / (n - ROWS);
-      it.filled_rectangle(234, LIST_Y, 3, track_h, DIM);
-      it.filled_rectangle(234, bar_y, 3, bar_h, WHITE);
+    switch (this->style_) {
+      case yoto_ui::STYLE_TILES:
+        this->draw_tiles_(it, th, f, items);
+        break;
+      case yoto_ui::STYLE_CAROUSEL:
+        this->draw_carousel_(it, th, f, items);
+        break;
+      case yoto_ui::STYLE_LIST:
+        this->draw_list_(it, th, f, items);
+        break;
+      default:
+        this->draw_compact_(it, th, f, items);
+        break;
     }
   }
 
@@ -252,11 +242,192 @@ class Menu {
   void touch_() { this->last_input_ = millis(); }
 
   void clamp_scroll_(int n) {
+    if (this->style_ == yoto_ui::STYLE_TILES) {
+      int row = this->sel_ / 2, top_row = this->top_ / 2;
+      if (row < top_row)
+        top_row = row;
+      if (row > top_row + 1)
+        top_row = row - 1;
+      this->top_ = top_row * 2;
+      return;
+    }
+    const int rows = this->style_ == yoto_ui::STYLE_LIST ? 4 : ROWS;
     if (this->sel_ < this->top_)
       this->top_ = this->sel_;
-    if (this->sel_ >= this->top_ + ROWS)
-      this->top_ = this->sel_ - ROWS + 1;
-    this->top_ = std::max(0, std::min(this->top_, std::max(0, n - ROWS)));
+    if (this->sel_ >= this->top_ + rows)
+      this->top_ = this->sel_ - rows + 1;
+    this->top_ = std::max(0, std::min(this->top_, std::max(0, n - rows)));
+  }
+
+  // Label without the "> " action prefix (the big styles show an icon instead)
+  static std::string plain_(const std::string &label) {
+    return label.rfind("> ", 0) == 0 ? label.substr(2) : label;
+  }
+  static bool show_value_(const std::string &v) { return !v.empty() && v != ">"; }
+  const char *icon_for_(const Item &item) const {
+    if (item.icon != nullptr)
+      return item.icon;
+    switch (this->page_) {
+      case Page::STORAGE:
+        return item.value == ">" ? icon::folder : icon::music;
+      case Page::RADIO:
+      case Page::RADIO_GENRE:
+        return item.value == ">" ? icon::folder : icon::radio;
+      default:
+        return icon::star;
+    }
+  }
+
+  void draw_compact_(Display &it, const yoto_ui::Theme &th, const yoto_ui::Fonts &f, const std::vector<Item> &items) {
+    const int n = static_cast<int>(items.size());
+    const int radius = th.id == yoto_ui::CLASSIC ? 0 : 10;
+    for (int i = this->top_; i < std::min(n, this->top_ + ROWS); i++) {
+      const int y = LIST_Y + (i - this->top_) * ROW_H;
+      const int cy = y + ROW_H / 2 - 1;
+      const bool selected = i == this->sel_;
+      const Item &item = items[i];
+      const Color bg = selected ? th.hl : th.bg;
+      if (selected)
+        yoto_ui::rrect(it, 4, y, 228, ROW_H - 2, radius, th.hl);
+      int value_w = 0;
+      if (!item.value.empty()) {
+        value_w = yoto_ui::text_w(it, f.body, item.value);
+        yoto_ui::text(it, 226, cy, f.body, selected ? th.hl_ink : th.muted, bg, TextAlign::CENTER_RIGHT, item.value);
+      }
+      const int max_w = 226 - 10 - value_w - (value_w ? 8 : 0);
+      const std::string label = this->fit_(it, f.title, item.label, max_w, selected);
+      const Color fg = selected ? th.hl_ink : (item.action || this->page_ == Page::INFO ? th.ink : th.muted);
+      yoto_ui::text(it, 10, cy, f.title, fg, bg, TextAlign::CENTER_LEFT, label);
+    }
+    if (n > ROWS) {
+      const int track_h = ROWS * ROW_H - 4;
+      const int bar_h = std::max(12, track_h * ROWS / n);
+      const int bar_y = LIST_Y + (track_h - bar_h) * this->top_ / (n - ROWS);
+      it.filled_rectangle(234, LIST_Y, 3, track_h, th.dim);
+      it.filled_rectangle(234, bar_y, 3, bar_h, th.ink);
+    }
+  }
+
+  void draw_list_(Display &it, const yoto_ui::Theme &th, const yoto_ui::Fonts &f, const std::vector<Item> &items) {
+    const int n = static_cast<int>(items.size());
+    int y = 36;
+    for (int i = this->top_; i < n && y < 240; i++) {
+      const Item &item = items[i];
+      const Color tb = th.tile_bg(i);
+      const std::string label = plain_(item.label);
+      if (i != this->sel_) {
+        const Color row = tb;
+        yoto_ui::rrect(it, 12, y, 216, 30, 12, row);
+        yoto_ui::icon_at(it, 30, y + 15, f.icon_s, this->icon_for_(item),
+                         th.id == yoto_ui::BLOCKS ? th.on_accent : th.strong[i % 6], row);
+        int vw = 0;
+        if (show_value_(item.value)) {
+          vw = yoto_ui::text_w(it, f.small, item.value) + 8;
+          yoto_ui::text(it, 218, y + 15, f.small, th.tile_muted(), row, TextAlign::CENTER_RIGHT, item.value);
+        }
+        yoto_ui::text(it, 50, y + 15, f.body, th.tile_ink(), row, TextAlign::CENTER_LEFT,
+                      yoto_ui::ellipsize(it, f.body, label, 168 - vw));
+        y += 36;
+      } else {
+        yoto_ui::rbox(it, 11, y + 3, 218, 56, 18, tb, th.ring(), 3);
+        yoto_ui::rrect(it, 22, y + 13, 36, 36, 11, th.icon_bg(i));
+        yoto_ui::icon_at(it, 40, y + 31, f.icon_m, this->icon_for_(item), th.icon_fg(i), th.icon_bg(i));
+        const bool val = show_value_(item.value);
+        yoto_ui::text(it, 68, y + (val ? 22 : 31), f.title, th.tile_ink(), tb, TextAlign::CENTER_LEFT,
+                      this->fit_(it, f.title, label, 154, true));
+        if (val)
+          yoto_ui::text(it, 68, y + 45, f.small, th.tile_muted(), tb, TextAlign::CENTER_LEFT,
+                        yoto_ui::ellipsize(it, f.small, item.value, 154));
+        y += 68;
+      }
+    }
+  }
+
+  void draw_tiles_(Display &it, const yoto_ui::Theme &th, const yoto_ui::Fonts &f, const std::vector<Item> &items) {
+    const int n = static_cast<int>(items.size());
+    for (int i = this->top_; i < std::min(n, this->top_ + 4); i++) {
+      const Item &item = items[i];
+      const int k = i - this->top_;
+      const int x = (k % 2) ? 124 : 8, y = (k / 2) ? 140 : 38;
+      const Color tb = th.tile_bg(i);
+      if (i == this->sel_)
+        yoto_ui::rbox(it, x, y, 108, 96, 22, tb, th.ring(), 3);
+      else
+        yoto_ui::rrect(it, x, y, 108, 96, 22, tb);
+      yoto_ui::rrect(it, x + 12, y + 12, 38, 38, 12, th.icon_bg(i));
+      yoto_ui::icon_at(it, x + 31, y + 31, f.icon_m, this->icon_for_(item), th.icon_fg(i), th.icon_bg(i));
+      if (show_value_(item.value))
+        yoto_ui::text(it, x + 98, y + 31, f.small, th.tile_muted(), tb, TextAlign::CENTER_RIGHT,
+                      yoto_ui::ellipsize(it, f.small, item.value, 44));
+      const std::string label = plain_(item.label);
+      BaseFont *lf = f.body;
+      size_t p0 = 0;
+      while (p0 <= label.size()) {  // a word too wide for the tile: use the small font
+        const size_t p1 = std::min(label.find(' ', p0), label.size());
+        if (yoto_ui::text_w(it, f.body, label.substr(p0, p1 - p0)) > 90) {
+          lf = f.small;
+          break;
+        }
+        p0 = p1 + 1;
+      }
+      auto lines = yoto_ui::wrap(it, lf, label, 90, 2);
+      int ly = lines.size() > 1 ? y + 63 : y + 74;
+      for (auto &l : lines) {
+        yoto_ui::text(it, x + 12, ly, lf, th.tile_ink(), tb, TextAlign::CENTER_LEFT, l);
+        ly += 20;
+      }
+    }
+    if (n > 4) {
+      const int rows = (n + 1) / 2, track_h = 198;
+      const int bar_h = std::max(16, track_h * 2 / rows);
+      const int bar_y = 38 + (track_h - bar_h) * (this->top_ / 2) / std::max(1, rows - 2);
+      it.filled_rectangle(237, 38, 2, track_h, th.dim);
+      it.filled_rectangle(237, bar_y, 2, bar_h, th.ink);
+    }
+  }
+
+  void draw_carousel_(Display &it, const yoto_ui::Theme &th, const yoto_ui::Fonts &f, const std::vector<Item> &items) {
+    const int n = static_cast<int>(items.size());
+    const int s = this->sel_;
+    auto side = [&](int idx, int x) {
+      if (idx < 0 || idx >= n)
+        return;
+      const Color tb = yoto_ui::mix(th.tile_bg(idx), th.bg, th.id == yoto_ui::BUBBLE ? 0.25f : 0.4f);
+      const Color ib = yoto_ui::mix(th.icon_bg(idx), tb, 0.35f);
+      yoto_ui::rrect(it, x, 62, 76, 100, 22, tb);
+      it.filled_circle(x + 38, 112, 22, ib);
+      yoto_ui::icon_at(it, x + 38, 112, f.icon_m, this->icon_for_(items[idx]), yoto_ui::mix(th.icon_fg(idx), ib, 0.3f), ib);
+    };
+    side(s - 1, -42);
+    side(s + 1, 206);
+    const Item &cur = items[s];
+    const Color tb = th.tile_bg(s);
+    if (th.id == yoto_ui::NIGHT)
+      yoto_ui::rrect(it, 55, 37, 130, 140, 36, yoto_ui::mix(th.accent, th.bg, 0.65f));
+    yoto_ui::rbox(it, 62, 44, 116, 126, 30, tb, th.ring(), 3);
+    it.filled_circle(120, 107, 38, th.icon_bg(s));
+    yoto_ui::icon_at(it, 120, 107, f.icon_l, this->icon_for_(cur), th.icon_fg(s), th.icon_bg(s));
+    yoto_ui::text(it, 120, 192, f.title, th.ink, th.bg, TextAlign::CENTER,
+                  this->fit_(it, f.title, plain_(cur.label), 224, true));
+    if (show_value_(cur.value))
+      yoto_ui::text(it, 120, 214, f.small, th.muted, th.bg, TextAlign::CENTER, cur.value);
+    if (n <= 9) {
+      const int w = (n - 1) * 12 + 18;
+      int x = 120 - w / 2;
+      for (int i = 0; i < n; i++) {
+        if (i == s) {
+          yoto_ui::rrect(it, x, 229, 18, 8, 4, th.accent);
+          x += 24;
+        } else {
+          it.filled_circle(x + 4, 232, 3, th.dim);
+          x += 12;
+        }
+      }
+    } else {
+      char buf[32];
+      snprintf(buf, sizeof(buf), "%d / %d", s + 1, n);
+      yoto_ui::text(it, 120, 232, f.small, th.muted, th.bg, TextAlign::CENTER, buf);
+    }
   }
 
   void enter_(Page p, const std::string &path = "") {
@@ -379,25 +550,25 @@ class Menu {
     std::vector<Item> v;
     switch (this->page_) {
       case Page::ROOT: {
-        v.push_back({"Bluetooth", ">", [this] { this->enter_(Page::BLUETOOTH); }});
-        v.push_back({"Storage", ">", [this] { this->enter_(Page::STORAGE, "/"); }});
-        v.push_back({"Radio", ">", [this] { this->enter_(Page::RADIO); }});
-        v.push_back({"Toothbrush timer", "", [this] {
+        v.push_back({"Storage", ">", [this] { this->enter_(Page::STORAGE, "/"); }, icon::folder_music});
+        v.push_back({"Radio", ">", [this] { this->enter_(Page::RADIO); }, icon::radio});
+        v.push_back({"Toothbrush", "", [this] {
                        if (this->start_toothbrush)
                          this->start_toothbrush();
                        this->close();
-                     }});
+                     }, icon::toothbrush});
         std::string sleep = "Off";
         if (const uint32_t s = this->sleep_remaining_s()) {
           char buf[16];
           snprintf(buf, sizeof(buf), "%u min", static_cast<unsigned>((s + 59) / 60));
           sleep = buf;
         }
-        v.push_back({"Sleep sounds", ">", [this] { this->enter_(Page::NOISE); }});
-        v.push_back({"Sleep timer", sleep, [this] { this->enter_(Page::SLEEP); }});
-        v.push_back({"Settings", ">", [this] { this->enter_(Page::SETTINGS); }});
-        v.push_back({"Info", ">", [this] { this->enter_(Page::INFO); }});
-        v.push_back({"Power", ">", [this] { this->enter_(Page::POWER); }});
+        v.push_back({"Sleep sounds", ">", [this] { this->enter_(Page::NOISE); }, icon::night});
+        v.push_back({"Sleep timer", sleep, [this] { this->enter_(Page::SLEEP); }, icon::timer});
+        v.push_back({"Bluetooth", ">", [this] { this->enter_(Page::BLUETOOTH); }, icon::bluetooth});
+        v.push_back({"Settings", ">", [this] { this->enter_(Page::SETTINGS); }, icon::cog});
+        v.push_back({"Info", ">", [this] { this->enter_(Page::INFO); }, icon::info});
+        v.push_back({"Power", ">", [this] { this->enter_(Page::POWER); }, icon::power});
         break;
       }
 
@@ -406,17 +577,17 @@ class Menu {
         v.push_back({"Bluetooth", on_off_(on), [this, on] {
                        if (this->set_bt)
                          this->set_bt(!on);
-                     }});
+                     }, on ? icon::bluetooth : icon::bluetooth_off});
         v.push_back({"Pair new device", "", [this] {
                        if (this->bt_pair)
                          this->bt_pair();
                        this->close();  // show the pairing screen
-                     }});
+                     }, icon::bluetooth_connect});
         const bool away = this->away_mode && this->away_mode();
         v.push_back({"Bluetooth when away", on_off_(away), [this, away] {
                        if (this->set_away)
                          this->set_away(!away);
-                     }});
+                     }, icon::wifi_off});
         break;
       }
 
@@ -431,18 +602,18 @@ class Menu {
                          if (this->play_storage)
                            this->play_storage(dir);
                          this->close();
-                       }});
+                       }, icon::play});
           if (resume) {
             v.push_back({"> Play from start", "", [this, dir] {
                            if (this->play_storage)
                              this->play_storage(dir + "?from_start");
                            this->close();
-                         }});
+                         }, icon::restart});
           }
           v.push_back({"> Link a card", "", [this, dir] {
                          this->enter_(Page::LINK);
                          this->link_target_ = dir;
-                       }});
+                       }, icon::card});
         }
         for (const auto &e : this->entries_) {
           const std::string full = join_(dir, e.name);
@@ -455,7 +626,7 @@ class Menu {
                            this->close();
                          }});
           } else {
-            v.push_back({e.name, "", nullptr});  // shown, not playable
+            v.push_back({e.name, "", nullptr, icon::file_});  // shown, not playable
           }
         }
         break;
@@ -505,13 +676,14 @@ class Menu {
       case Page::NOISE: {
         static const char *const NOISES[3][2] = {
             {"Brown noise", "noise://brown"}, {"Pink noise", "noise://pink"}, {"White noise", "noise://white"}};
-        for (const auto &n : NOISES) {
-          const std::string uri = n[1];
-          v.push_back({n[0], "", [this, uri] {
+        static const char *const NOISE_ICONS[3] = {icon::waves, icon::sine, icon::wind};
+        for (int k = 0; k < 3; k++) {
+          const std::string uri = NOISES[k][1];
+          v.push_back({NOISES[k][0], "", [this, uri] {
                          if (this->play_uri)
                            this->play_uri(uri);
                          this->close();
-                       }});
+                       }, NOISE_ICONS[k]});
         }
         break;
       }
@@ -524,7 +696,7 @@ class Menu {
           v.push_back({label, current ? "*" : "", [this, m] {
                          this->set_sleep_minutes(m);
                          this->back();
-                       }});
+                       }, m == 0 ? icon::sleep_off : icon::timer});
         }
         break;
       }
@@ -559,11 +731,17 @@ class Menu {
                        if (this->set_hp_boost)
                          this->set_hp_boost(!hb);
                      }});
-        static const char *const THEMES[] = {"Dark", "Light", "Night", "Colourful"};
+        static const char *const THEMES[] = {"Bubble", "Night Sky", "Color Blocks", "Classic"};
         const int th = this->theme ? this->theme() : 0;
         v.push_back({"Theme", THEMES[(th >= 0 && th < 4) ? th : 0], [this, th] {
                        if (this->set_theme)
                          this->set_theme((th + 1) % 4);
+                     }});
+        static const char *const STYLES[] = {"Auto", "Tiles", "Carousel", "List", "Compact"};
+        const int ms = this->menu_style ? this->menu_style() : 0;
+        v.push_back({"Menu style", STYLES[(ms >= 0 && ms < 5) ? ms : 0], [this, ms] {
+                       if (this->set_menu_style)
+                         this->set_menu_style((ms + 1) % 5);
                      }});
         static const char *const CLOCKS[] = {"Digital", "Analog", "Minimal"};
         const int cs = this->clock_style ? this->clock_style() : 0;
@@ -626,24 +804,24 @@ class Menu {
                          if (this->restart)
                            this->restart();
                        });
-                     }});
+                     }, icon::restart});
         v.push_back({"Power off", "", [this] {
                        this->confirm_("Power off?", "Yes, power off", [this] {
                          this->close();
                          if (this->power_off)
                            this->power_off();
                        });
-                     }});
+                     }, icon::power});
         break;
       }
 
       case Page::CONFIRM: {
-        v.push_back({"Cancel", "", [this] { this->back(); }});
+        v.push_back({"Cancel", "", [this] { this->back(); }, icon::back});
         v.push_back({this->confirm_yes_, "", [this] {
                        auto action = this->confirm_action_;
                        if (action)
                          action();
-                     }});
+                     }, icon::check});
         break;
       }
     }
@@ -662,10 +840,7 @@ class Menu {
   uint32_t sleep_until_{0};
   bool sleep_fading_{false};
 
-  Color fg_{Color(255, 255, 255)};
-  Color muted_{Color(150, 150, 150)};
-  Color hl_{Color(30, 90, 170)};
-  Color dim_{Color(70, 70, 70)};
+  int style_{yoto_ui::STYLE_COMPACT};
 
   std::string link_target_;
   std::string confirm_title_, confirm_yes_;

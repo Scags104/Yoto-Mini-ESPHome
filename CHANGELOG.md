@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.2.0
+
+**New**
+
+- **Themes:** Bubble, Night Sky and Color Blocks, drawn across every screen (clock, now playing,
+  menu, volume, cards, Bluetooth, toothbrush timer, wake clock, splash). Classic keeps the
+  original look.
+- **Menu styles:** Tiles, Carousel, List and Compact, or Auto to follow the theme. Settings and
+  Info always use Compact.
+- Rounded, anti-aliased fonts (Fredoka and Nunito) and Material Design icons.
+- `default_theme` and `default_menu_style` substitutions set what a freshly flashed device
+  starts with.
+
+New Home Assistant entity: Menu style.
+
+**Check after updating:** the Theme select has new options, so the saved theme maps across
+(Dark → Bubble, Light → Night Sky, Night → Color Blocks, Colourful → Classic). Pick the one you
+want under **Settings → Theme**. Night mode now uses Night Sky instead of the red Night theme.
+
 ## v1.1.0
 
 **New**

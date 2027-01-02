@@ -34,7 +34,7 @@ battery, auto power-off still applies.
 
 ## Night mode
 
-Between **Night mode start** and **end** (hours), the screen uses the dim Night theme at
+Between **Night mode start** and **end** (hours), the screen uses the dim Night Sky theme at
 **Night mode brightness**, and **Night maximum volume** applies (see
 [Volume and Headphones](Volume-and-Headphones)).
 

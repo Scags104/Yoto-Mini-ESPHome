@@ -4,6 +4,8 @@ substitutions:
   yoto_version: "dev"
   yoto_components: github://Scags104/Yoto-Mini-ESPHome@dev
   yoto_assets: https://raw.githubusercontent.com/Scags104/Yoto-Mini-ESPHome/dev
+  default_theme: Bubble
+  default_menu_style: Auto
 
 esphome:
   name: ${name}
@@ -70,6 +72,11 @@ esphome:
             return i.has_value() ? (int) *i : 0;
           };
           m.set_theme = [](int i) { auto c = id(theme_select).make_call(); c.set_index(i); c.perform(); };
+          m.menu_style = []() {
+            auto i = id(menu_style_select).active_index();
+            return i.has_value() ? (int) *i : 0;
+          };
+          m.set_menu_style = [](int i) { auto c = id(menu_style_select).make_call(); c.set_index(i); c.perform(); };
           m.clock_style = []() {
             auto i = id(clock_style_select).active_index();
             return i.has_value() ? (int) *i : 0;
@@ -1382,8 +1389,19 @@ select:
     id: theme_select
     name: "Theme"
     icon: mdi:palette
-    options: ["Dark", "Light", "Night", "Colourful"]
-    initial_option: "Dark"
+    options: ["Bubble", "Night Sky", "Color Blocks", "Classic"]
+    initial_option: "${default_theme}"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - lambda: 'id(screen_dirty) = true;'
+  - platform: template
+    id: menu_style_select
+    name: "Menu style"
+    icon: mdi:view-grid-outline
+    options: ["Auto", "Tiles", "Carousel", "List", "Compact"]
+    initial_option: "${default_menu_style}"
     optimistic: true
     restore_value: true
     entity_category: config
@@ -1762,6 +1780,65 @@ font:
   - file: "gfonts://Roboto"
     id: font_small
     size: 18
+  - file: "gfonts://Fredoka@600"
+    id: fr_clock
+    size: 80
+    bpp: 4
+    glyphs: "0123456789:-"
+  - file: "gfonts://Fredoka@600"
+    id: fr_large
+    size: 40
+    bpp: 4
+    glyphs: "0123456789:%-"
+  - file: "gfonts://Fredoka@600"
+    id: fr_title
+    size: 24
+    bpp: 4
+  - file: "gfonts://Fredoka@500"
+    id: fr_body
+    size: 19
+    bpp: 4
+  - file: "gfonts://Fredoka@500"
+    id: fr_small
+    size: 15
+    bpp: 4
+  - file: "gfonts://Nunito@900"
+    id: nu_clock
+    size: 80
+    bpp: 4
+    glyphs: "0123456789:-"
+  - file: "gfonts://Nunito@900"
+    id: nu_large
+    size: 40
+    bpp: 4
+    glyphs: "0123456789:%-"
+  - file: "gfonts://Nunito@800"
+    id: nu_title
+    size: 24
+    bpp: 4
+  - file: "gfonts://Nunito@700"
+    id: nu_body
+    size: 19
+    bpp: 4
+  - file: "gfonts://Nunito@700"
+    id: nu_small
+    size: 15
+    bpp: 4
+  - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+    id: icon_s
+    size: 20
+    bpp: 4
+    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2"]
+  - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+    id: icon_m
+    size: 30
+    bpp: 4
+    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2"]
+  - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+    id: icon_l
+    size: 48
+    bpp: 4
+    glyphs: ["\U000F00AF", "\U000F00B1", "\U000F00B2", "\U000F1359", "\U000F024B", "\U000F0439", "\U000F112A", "\U000F08C3", "\U000F0594", "\U000F04B2", "\U000F04B3", "\U000F051B", "\U000F0493", "\U000F02FD", "\U000F0425", "\U000F0709", "\U000F040A", "\U000F03E4", "\U000F0387", "\U000F0224", "\U000F0639", "\U000F078D", "\U000F095B", "\U000F059D", "\U000F0E1E", "\U000F1398", "\U000F004D", "\U000F0599", "\U000F0F65", "\U000F02CB", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092E", "\U000F0079", "\U000F0084", "\U000F0AE2"]
 
 display:
   - platform: mipi_spi
@@ -1808,33 +1885,21 @@ display:
       - [0x44, 0x00, 0x0A]
     update_interval: 1s
     lambda: |-
-      int theme = 0;
-      if (id(night_active)) theme = 2;
+      int theme = yoto_ui::BUBBLE;
+      if (id(night_active)) theme = yoto_ui::NIGHT;
       else if (auto ti = id(theme_select).active_index(); ti.has_value()) theme = *ti;
-      Color BLACK, WHITE, GREY, GREEN, RED, AMBER, BLUE, DIM, HL;
-      switch (theme) {
-        case 1:
-          BLACK = Color(245, 245, 240); WHITE = Color(20, 20, 25); GREY = Color(110, 110, 110);
-          GREEN = Color(20, 150, 60); RED = Color(200, 40, 40); AMBER = Color(200, 120, 0);
-          BLUE = Color(20, 100, 200); DIM = Color(190, 190, 190); HL = Color(170, 205, 245);
-          break;
-        case 2:
-          BLACK = Color(0, 0, 0); WHITE = Color(200, 30, 20); GREY = Color(120, 20, 15);
-          GREEN = Color(200, 30, 20); RED = Color(255, 40, 30); AMBER = Color(200, 60, 20);
-          BLUE = Color(160, 25, 20); DIM = Color(50, 10, 8); HL = Color(80, 12, 8);
-          break;
-        case 3:
-          BLACK = Color(10, 20, 60); WHITE = Color(255, 255, 255); GREY = Color(160, 180, 220);
-          GREEN = Color(80, 230, 120); RED = Color(255, 90, 110); AMBER = Color(255, 200, 60);
-          BLUE = Color(90, 200, 255); DIM = Color(50, 70, 120); HL = Color(200, 60, 160);
-          break;
-        default:
-          BLACK = Color(0, 0, 0); WHITE = Color(255, 255, 255); GREY = Color(150, 150, 150);
-          GREEN = Color(60, 200, 90); RED = Color(225, 60, 60); AMBER = Color(245, 170, 40);
-          BLUE = Color(70, 150, 240); DIM = Color(70, 70, 70); HL = Color(30, 90, 170);
-          break;
-      }
-      it.fill(BLACK);
+      const yoto_ui::Theme th = yoto_ui::make_theme(theme);
+      const bool modern = th.id != yoto_ui::CLASSIC;
+      yoto_ui::Fonts uf;
+      if (th.id == yoto_ui::NIGHT)
+        uf = {id(nu_clock), id(nu_large), id(nu_title), id(nu_body), id(nu_small), id(icon_s), id(icon_m), id(icon_l)};
+      else if (modern)
+        uf = {id(fr_clock), id(fr_large), id(fr_title), id(fr_body), id(fr_small), id(icon_s), id(icon_m), id(icon_l)};
+      else
+        uf = {id(font_clock), id(font_large), id(font_medium), id(font_small), id(font_small), id(icon_s), id(icon_m), id(icon_l)};
+      const Color BLACK(0, 0, 0), WHITE(255, 255, 255), GREY(150, 150, 150), GREEN(60, 200, 90), RED(225, 60, 60),
+          AMBER(245, 170, 40), BLUE(70, 150, 240), DIM(70, 70, 70);
+      it.fill(modern ? th.bg : BLACK);
       if (!id(splash_done)) {
         static uint32_t splash_start = 0;
         if (splash_start == 0 && id(backlight).current_values.is_on() &&
@@ -1844,6 +1909,9 @@ display:
         const bool ready = api::global_api_server->is_connected() && id(ha_time).now().is_valid();
         if ((ready && shown > 3000) || shown > 15000 || millis() > 30000) {
           id(splash_done) = true;
+        } else if (modern) {
+          yoto_ui::draw_splash(it, th, uf, App.get_friendly_name(), (millis() / 500) % 4);
+          return;
         } else {
           it.filled_circle(120, 100, 52, BLUE);
           it.filled_triangle(104, 74, 104, 126, 146, 100, BLACK);
@@ -1861,8 +1929,31 @@ display:
       const char *ampm = (t.is_valid() && t.hour >= 12) ? "PM" : "AM";
       const int lvl = id(battery).get_level();
       const bool chg = id(charging).state;
+      yoto_ui::Status ust;
+      ust.battery = lvl;
+      ust.charging = chg;
+      if (wifi::global_wifi_component->is_connected()) {
+        const int rssi = wifi::global_wifi_component->wifi_rssi();
+        ust.wifi_bars = rssi > -55 ? 4 : (rssi > -65 ? 3 : (rssi > -75 ? 2 : 1));
+      }
+      ust.bt_on = id(bluetooth_enabled).state;
+      ust.bt_conn = id(bt_connected).state;
+      ust.headphones = id(headphones).state;
+      yoto_ui::Clock uc;
+      if (t.is_valid()) {
+        static const char *const DAYS[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+        static const char *const MONTHS[12] = {"January", "February", "March", "April", "May", "June", "July",
+                                               "August", "September", "October", "November", "December"};
+        uc.valid = true;
+        uc.hour = t.hour;
+        uc.minute = t.minute;
+        uc.second = t.second;
+        uc.day = DAYS[(t.day_of_week + 6) % 7];
+        uc.date = std::to_string(t.day_of_month) + " " + MONTHS[(t.month + 11) % 12];
+      }
       const int bx = 196, by = 8;
       int status_left = bx - 6;
+      if (!modern) {
       it.rectangle(bx, by, 36, 18, WHITE);
       it.filled_rectangle(bx + 36, by + 5, 3, 8, WHITE);
       if (lvl >= 0) {
@@ -1875,9 +1966,10 @@ display:
         it.get_text_bounds(bx - 6, by + 9, pct, id(font_small), TextAlign::CENTER_RIGHT, &x1, &y1, &w, &h);
         status_left = x1;
       }
-      auto bt_rune = [&](int cx, int cy, int h, Color c, int th) {
+      }
+      auto bt_rune = [&](int cx, int cy, int h, Color c, int thick) {
         const int w = h / 2;
-        for (int d = -th / 2; d <= th / 2; d++) {
+        for (int d = -thick / 2; d <= thick / 2; d++) {
           it.line(cx + d, cy - h, cx + d, cy + h, c);
           it.line(cx + d, cy - h, cx + w + d, cy - h / 2, c);
           it.line(cx + w + d, cy - h / 2, cx - w + d, cy + h / 2, c);
@@ -1905,6 +1997,7 @@ display:
         }
       };
       int icon_x = status_left - 10;
+      if (!modern) {
       if (bt_on) {
         bt_rune(icon_x - 2, 17, 8, bt_conn ? BLUE : GREY, 2);
         icon_x -= 18;
@@ -1932,7 +2025,12 @@ display:
         it.filled_rectangle(hx - r - 1, hy, 4, 8, WHITE);
         it.filled_rectangle(hx + r - 2, hy, 4, 8, WHITE);
       }
+      }
       if (id(tb_active) || millis() < id(tb_done_until)) {
+        if (modern) {
+          yoto_ui::draw_toothbrush(it, th, uf, ust, !id(tb_active), millis() - id(tb_start_ms), id(tb_zone));
+          return;
+        }
         if (!id(tb_active)) {
           it.filled_circle(120, 112, 46, GREEN);
           for (int d = -2; d <= 2; d++) {
@@ -1955,8 +2053,9 @@ display:
         return;
       }
       if (yoto_menu::menu.is_open()) {
-        yoto_menu::menu.set_palette(WHITE, GREY, HL, DIM);
-        yoto_menu::menu.draw(it, id(font_medium), id(font_small));
+        int style = 0;
+        if (auto mi = id(menu_style_select).active_index(); mi.has_value()) style = *mi;
+        yoto_menu::menu.draw(it, th, uf, style, ust);
         return;
       }
       if (id(overlay_type) != 0 && static_cast<int32_t>(now_ms - id(overlay_until)) < 0) {
@@ -1965,6 +2064,13 @@ display:
             const int vol = static_cast<int>(id(yoto_player).volume * 100.0f + 0.5f);
             const int boost = id(hp_boost_pct);
             const int v = boost > 100 ? boost : vol;
+            if (modern) {
+              float lim = id(max_volume).state;
+              if (id(night_active)) lim = std::min(lim, id(night_max_volume).state);
+              const int scale = (id(hp_boost).state && id(headphones).state) ? (int) id(hp_boost_level).state : 100;
+              yoto_ui::draw_volume(it, th, uf, ust, v, scale, (int) lroundf(lim));
+              return;
+            }
             it.printf(120, 105, id(font_large), boost > 100 ? AMBER : WHITE, TextAlign::CENTER, "%d%%", v);
             it.rectangle(30, 150, 180, 22, WHITE);
             const int max_scale = (id(hp_boost).state && id(headphones).state) ? (int) id(hp_boost_level).state : 100;
@@ -1979,6 +2085,10 @@ display:
             return;
           }
           case 2:
+            if (modern) {
+              yoto_ui::draw_card(it, th, uf, ust, true, id(overlay_text));
+              return;
+            }
             for (int d = -3; d <= 3; d++) {
               it.line(78, 112 + d, 106, 140 + d, GREEN);
               it.line(106, 140 + d, 164, 82 + d, GREEN);
@@ -1987,12 +2097,21 @@ display:
                      id(overlay_text).empty() ? "Card scanned" : id(overlay_text).substr(0, 16).c_str());
             return;
           case 5:
+            if (modern) {
+              const std::string src = id(bt_source_name).has_state() ? id(bt_source_name).state : "";
+              yoto_ui::draw_bluetooth(it, th, uf, ust, "Connected", src, "");
+              return;
+            }
             bt_rune(120, 95, 34, BLUE, 5);
             it.print(120, 160, id(font_medium), WHITE, TextAlign::CENTER, "Connected");
             if (id(bt_source_name).has_state() && !id(bt_source_name).state.empty())
               it.print(120, 192, id(font_small), GREY, TextAlign::CENTER, id(bt_source_name).state.substr(0, 22).c_str());
             return;
           case 3:
+            if (modern) {
+              yoto_ui::draw_card(it, th, uf, ust, false, id(overlay_text));
+              return;
+            }
             for (int d = -3; d <= 3; d++) {
               it.line(85 + d, 75, 155 + d, 145, RED);
               it.line(155 + d, 75, 85 + d, 145, RED);
@@ -2007,6 +2126,12 @@ display:
       if (bt_on && !bt_conn && id(bt_pairing_until) != 0 &&
           static_cast<int32_t>(now_ms - id(bt_pairing_until)) < 0) {
         const uint32_t left_s = (id(bt_pairing_until) - now_ms) / 1000;
+        if (modern) {
+          char left[16];
+          snprintf(left, sizeof(left), "%u:%02u", (unsigned) (left_s / 60), (unsigned) (left_s % 60));
+          yoto_ui::draw_bluetooth(it, th, uf, ust, "Bluetooth pairing", "Connect to \"Yoto Mini\"", left);
+          return;
+        }
         bt_rune(120, 90, 34, BLUE, 5);
         it.print(120, 152, id(font_medium), WHITE, TextAlign::CENTER, "Bluetooth pairing");
         it.print(120, 184, id(font_small), GREY, TextAlign::CENTER, "Connect to \"Yoto Mini\"");
@@ -2017,6 +2142,10 @@ display:
       const bool active = st == media_player::MEDIA_PLAYER_STATE_PLAYING ||
                           st == media_player::MEDIA_PLAYER_STATE_PAUSED;
       if (id(wake_state) != 0 && t.is_valid() && (!active || id(storage_source).is_noise())) {
+        if (modern) {
+          yoto_ui::draw_wake(it, th, uf, ust, id(wake_state) != 1, uc);
+          return;
+        }
         if (id(wake_state) == 1) {
           const Color SKY(10, 12, 48), MOON(250, 222, 130), STAR(190, 195, 255);
           it.filled_rectangle(0, 32, 240, 208, SKY);
@@ -2065,6 +2194,27 @@ display:
       } else {
         title = id(np_title).has_state() ? id(np_title).state : "";
         artist = id(np_artist).has_state() ? id(np_artist).state : "";
+      }
+      if (active && !title.empty() && modern) {
+        yoto_ui::NowPlaying np;
+        np.title = title;
+        np.sub = artist;
+        np.paused = st == media_player::MEDIA_PLAYER_STATE_PAUSED;
+        if (use_bt_meta) {
+          np.source = "Bluetooth";
+        } else if (use_storage_meta) {
+          np.source = id(storage_source).is_noise() ? "Sleep sounds" : (id(storage_source).is_radio() ? "Radio" : "Storage");
+          if (!id(storage_source).is_radio() && !id(storage_source).is_noise()) {
+            np.track = (int) id(storage_source).track_number();
+            np.tracks = (int) id(storage_source).track_count();
+          }
+          if (id(has_storage_cover)) np.art = id(storage_cover);
+        } else {
+          np.source = "Music Assistant";
+          if (id(has_ma_art)) np.art = id(ma_art);
+        }
+        yoto_ui::draw_playing(it, th, uf, ust, uc, np);
+        return;
       }
       if (active && !title.empty()) {
         if (t.is_valid())
@@ -2117,6 +2267,19 @@ display:
       }
       int clock_style = 0;
       if (auto ci = id(clock_style_select).active_index(); ci.has_value()) clock_style = *ci;
+      if (modern) {
+        yoto_ui::HomeInfo hi;
+        if (auto bi = id(bedtime_select).active_index(); bi.has_value()) {
+          const std::string b = id(bedtime_select).option_at(*bi);
+          const int bh = atoi(b.c_str());
+          hi.bedtime = std::to_string(bh % 12 == 0 ? 12 : bh % 12) + b.substr(b.find(':'));
+        }
+        if (auto wi = id(wake_time_select).active_index(); wi.has_value()) hi.wake = id(wake_time_select).option_at(*wi);
+        hi.wake_on = id(wake_clock).state;
+        hi.sleep_left_s = yoto_menu::menu.sleep_remaining_s();
+        yoto_ui::draw_home(it, th, uf, ust, uc, hi, clock_style);
+        return;
+      }
       if (!t.is_valid()) {
         it.print(120, 112, id(font_clock), GREY, TextAlign::CENTER, "--:--");
       } else if (clock_style == 1) {

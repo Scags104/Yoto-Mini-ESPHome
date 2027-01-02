@@ -75,8 +75,8 @@ const q=s=>esc(JSON.stringify(String(s)));  // safe JS string literal inside a "
 const PAGES=[
  {id:'overview',grp:'Device',name:'Overview',sub:'Status at a glance',ic:'&#9776;',col:'#e2804f'},
  {id:'backup',grp:'Device',name:'Backup',sub:'Save or restore settings',ic:'&#128190;',col:'#7a8fa6'},
- {id:'display',grp:'Settings',name:'Display',sub:'Theme, clock, screen, night mode',ic:'&#9728;',col:'#e2804f',
-  secs:[['Screen',['Screen','Screen timeout']],['Look',['Theme','Clock style']],['Night mode',['Night mode','Night mode start','Night mode end','Night mode brightness']]]},
+ {id:'display',grp:'Settings',name:'Display',sub:'Theme, menu style, clock, screen, night mode',ic:'&#9728;',col:'#e2804f',
+  secs:[['Screen',['Screen','Screen timeout']],['Look',['Theme','Menu style','Clock style']],['Night mode',['Night mode','Night mode start','Night mode end','Night mode brightness']]]},
  {id:'sound',grp:'Settings',name:'Sound',sub:'Volume, limits, headphones',ic:'&#9834;',col:'#d9a23c',secs:[['Volume',['Volume']],['Limits',['Maximum volume','Night maximum volume']],['Headphones',['Headphone boost','Headphone boost level']]]},
  {id:'power',grp:'Settings',name:'Power & Battery',sub:'Charge limit, auto power-off',ic:'&#9889;',col:'#5aa26a',
   secs:[['Battery',['Charge limit']],['Power',['Auto power-off','Restart']]]},
@@ -91,8 +91,8 @@ const PAGES=[
 const DESC={
  'Screen':'Backlight on/off and brightness.',
  'Screen timeout':'Turn the screen off after this many minutes without a touch (0 = never).',
- 'Theme':'Colours used on the screen.','Clock style':'How the idle clock looks.',
- 'Night mode':'Switch to the dim red Night theme between the hours below.',
+ 'Theme':'The look of every screen: Bubble, Night Sky, Color Blocks or Classic.','Menu style':'How the menu is laid out. Auto follows the theme.','Clock style':'How the idle clock looks.',
+ 'Night mode':'Switch to the dim Night Sky theme between the hours below.',
  'Night mode start':'Hour night mode begins (24 h).','Night mode end':'Hour night mode ends (24 h).',
  'Night mode brightness':'Screen brightness while night mode is active.',
  'Volume':'Playback volume for the speaker and headphones.',
