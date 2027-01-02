@@ -1,9 +1,9 @@
 substitutions:
   name: yoto
   friendly_name: yoto
-  yoto_version: "1.2.0"
-  yoto_components: github://Scags104/Yoto-Mini-ESPHome@v1.2.0
-  yoto_assets: https://raw.githubusercontent.com/Scags104/Yoto-Mini-ESPHome/v1.2.0
+  yoto_version: "dev"
+  yoto_components: github://Scags104/Yoto-Mini-ESPHome@dev
+  yoto_assets: https://raw.githubusercontent.com/Scags104/Yoto-Mini-ESPHome/dev
   default_theme: Bubble
   default_menu_style: Auto
 
