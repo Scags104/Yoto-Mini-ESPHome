@@ -14,7 +14,7 @@ Assistant's device page and in the menu under **Info → Firmware**.
 | --- | --- |
 | `stable` (default) | The newest release, every time you install |
 | `v1.1.0` (a release tag) | That version, until you change it |
-| `main` | The development version – untested, shown as `dev` |
+| `dev` | The development version – untested, shown as `dev` |
 
 ESPHome checks GitHub at most once a day (`refresh: 1d`). To get a release straight away,
 install once with `refresh: always`.

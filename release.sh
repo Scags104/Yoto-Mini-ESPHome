@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Usage: ./release.sh 1.2.0
 # Pins yoto-mini.yaml to the tag, commits, tags, moves the stable branch to the tag, then puts
-# main back to development.
-# Push afterwards with: git push origin main vX.Y.Z stable
+# dev back to development.
+# Push afterwards with: git push origin dev vX.Y.Z stable
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,7 +11,7 @@ v="${v#v}"
 tag="v$v"
 
 [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.2.0" >&2; exit 1; }
-[[ "$(git rev-parse --abbrev-ref HEAD)" == main ]] || { echo "Run this on main" >&2; exit 1; }
+[[ "$(git rev-parse --abbrev-ref HEAD)" == dev ]] || { echo "Run this on dev" >&2; exit 1; }
 git diff --quiet && git diff --cached --quiet || { echo "Commit or stash your changes first" >&2; exit 1; }
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then echo "$tag already exists" >&2; exit 1; fi
 grep -q "^## $tag\$" CHANGELOG.md || { echo "Add a '## $tag' section to CHANGELOG.md first" >&2; exit 1; }
@@ -30,8 +30,8 @@ git commit -q -am "Release $tag"
 git tag -a "$tag" -m "$tag"
 git branch -f stable "$tag"
 
-pin main dev
+pin dev dev
 git commit -q -am "Back to development after $tag"
 
 echo "Tagged $tag and moved stable to it. Push with:"
-echo "  git push origin main $tag stable"
+echo "  git push origin dev $tag stable"

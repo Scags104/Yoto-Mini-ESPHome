@@ -86,7 +86,7 @@ void StorageMediaSource::loop() {
 
 void StorageMediaSource::dump_config() {
   ESP_LOGCONFIG(TAG, "Storage media source:");
-  ESP_LOGCONFIG(TAG, "  URIs: storage://<path>%s", this->handle_http_ ? ", http(s)://" : "");
+  ESP_LOGCONFIG(TAG, "  URIs: storage://<path>, radio://<name>|<url>, noise://<colour>%s", this->handle_http_ ? ", http(s)://" : "");
   ESP_LOGCONFIG(TAG, "  Decoder task stack in PSRAM: %s", YESNO(this->stack_in_psram_));
 }
 

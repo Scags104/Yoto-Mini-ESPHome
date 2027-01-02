@@ -403,7 +403,7 @@ key (`openssl rand -base64 32`) and a username/password for the admin page.
 | --- | --- |
 | `stable` (default) | The newest release, every time you install. |
 | `v1.0.1` (a release tag) | That version, until you change it. See [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases). |
-| `main` | The development version: untested changes, shown as version `dev`. |
+| `dev` | The development version: untested changes, shown as version `dev`. |
 
 ESPHome checks GitHub for changes at most once a day (`refresh: 1d`). To pick up a release
 straight away, install once with `refresh: always`.
@@ -662,9 +662,9 @@ firmware compiled.
 
 1. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md` (what changed, and anything users
    must do) and commit it.
-2. Run `./release.sh X.Y.Z` on `main`. It pins the package to `vX.Y.Z`, commits, tags, moves
-   the `stable` branch to the tag, then sets `main` back to development.
-3. Push: `git push origin main vX.Y.Z stable`.
+2. Run `./release.sh X.Y.Z` on `dev`. It pins the package to `vX.Y.Z`, commits, tags, moves
+   the `stable` branch to the tag, then sets `dev` back to development.
+3. Push: `git push origin dev vX.Y.Z stable`.
 
 `stable` only ever points at the latest release tag; nothing else should be committed to it.
 

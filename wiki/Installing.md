@@ -27,7 +27,7 @@ The USB-C port only charges – it can't be used for flashing.
    ```
    It must be exactly 8 388 608 bytes.
 4. **Config:** in your ESPHome config folder, add `yoto.yaml` (below) and `secrets.yaml`
-   (from [`secrets.example.yaml`](https://github.com/Scags104/Yoto-Mini-ESPHome/blob/main/secrets.example.yaml)).
+   (from [`secrets.example.yaml`](https://github.com/Scags104/Yoto-Mini-ESPHome/blob/stable/secrets.example.yaml)).
 5. **First flash:** ESPHome dashboard → Install → Manual download → **Factory format**, then
    (download mode before each):
    ```bash

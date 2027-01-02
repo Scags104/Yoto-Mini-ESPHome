@@ -1,1 +1,1 @@
-Generated from the [`wiki/` folder](https://github.com/Scags104/Yoto-Mini-ESPHome/tree/main/wiki) · [README](https://github.com/Scags104/Yoto-Mini-ESPHome#readme) · [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases)
+Generated from the [`wiki/` folder](https://github.com/Scags104/Yoto-Mini-ESPHome/tree/stable/wiki) · [README](https://github.com/Scags104/Yoto-Mini-ESPHome#readme) · [Releases](https://github.com/Scags104/Yoto-Mini-ESPHome/releases)

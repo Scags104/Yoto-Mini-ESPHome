@@ -2,8 +2,8 @@ substitutions:
   name: yoto
   friendly_name: yoto
   yoto_version: "dev"
-  yoto_components: github://Scags104/Yoto-Mini-ESPHome@main
-  yoto_assets: https://raw.githubusercontent.com/Scags104/Yoto-Mini-ESPHome/main
+  yoto_components: github://Scags104/Yoto-Mini-ESPHome@dev
+  yoto_assets: https://raw.githubusercontent.com/Scags104/Yoto-Mini-ESPHome/dev
 
 esphome:
   name: ${name}

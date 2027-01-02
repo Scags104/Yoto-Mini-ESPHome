@@ -21,9 +21,9 @@ request is validated and compiled by GitHub Actions.
 ## Releasing
 
 1. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md`; commit.
-2. `./release.sh X.Y.Z` on `main` – pins the package to the tag, tags, moves `stable`, then
-   puts `main` back to development.
-3. `git push origin main vX.Y.Z stable`
+2. `./release.sh X.Y.Z` on `dev` – pins the package to the tag, tags, moves `stable`, then
+   puts `dev` back to development.
+3. `git push origin dev vX.Y.Z stable`
 
 The tag builds the released config straight from GitHub and publishes the release with its
 changelog section. Pushing `stable` also republishes this wiki. Nothing but `release.sh`
