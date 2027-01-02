@@ -232,20 +232,66 @@ struct NowPlaying {
 
 // ---- Drawing helpers ------------------------------------------------------------
 
+// ---- Fast fills -------------------------------------------------------------------
+// The display's own rectangles and circles write one pixel at a time through a virtual
+// call, which makes a full-screen theme take 200-300 ms and stalls the main loop (and the
+// polled buttons). These write whole rows with draw_pixels_at(), which the buffered
+// mipi_spi driver copies straight into its frame buffer.
+
+static constexpr int SCREEN_W = 240, SCREEN_H = 240;
+
+inline void span(Display &it, int x, int y, int w, Color c) {
+  if (y < 0 || y >= SCREEN_H) return;
+  if (x < 0) {
+    w += x;
+    x = 0;
+  }
+  if (x + w > SCREEN_W) w = SCREEN_W - x;
+  if (w <= 0) return;
+  static uint8_t row[SCREEN_W * 2];
+  static uint32_t row_colour = 0xFFFFFFFF;
+  static int row_len = 0;
+  const uint16_t v = uint16_t(((c.r & 0xF8) << 8) | ((c.g & 0xFC) << 3) | (c.b >> 3));
+  if (v != row_colour) {
+    row_colour = v;
+    row_len = 0;
+  }
+  for (; row_len < w; row_len++) {
+    row[row_len * 2] = uint8_t(v >> 8);
+    row[row_len * 2 + 1] = uint8_t(v & 0xFF);
+  }
+  it.draw_pixels_at(x, y, w, 1, row, esphome::display::COLOR_BITNESS_565, true);
+}
+
+inline void rect(Display &it, int x, int y, int w, int h, Color c) {
+  const int y0 = std::max(0, y), y1 = std::min(SCREEN_H, y + h);
+  for (int yy = y0; yy < y1; yy++) span(it, x, yy, w, c);
+}
+
+inline void disc(Display &it, int cx, int cy, int r, Color c) {
+  if (r < 0) return;
+  const int y0 = std::max(-r, -cy), y1 = std::min(r, SCREEN_H - 1 - cy);
+  for (int dy = y0; dy <= y1; dy++) {
+    const int half = int(sqrtf(float(r * r + r - dy * dy)));
+    span(it, cx - half, cy + dy, 2 * half + 1, c);
+  }
+}
+
+
 inline void rrect(Display &it, int x, int y, int w, int h, int r, Color c) {
   if (w <= 0 || h <= 0) return;
   r = std::max(0, std::min(r, std::min(w, h) / 2));
   if (r == 0) {
-    it.filled_rectangle(x, y, w, h, c);
+    rect(it, x, y, w, h, c);
     return;
   }
-  it.filled_rectangle(x + r, y, w - 2 * r, h, c);
-  it.filled_rectangle(x, y + r, r, h - 2 * r, c);
-  it.filled_rectangle(x + w - r, y + r, r, h - 2 * r, c);
-  it.filled_circle(x + r, y + r, r, c);
-  it.filled_circle(x + w - 1 - r, y + r, r, c);
-  it.filled_circle(x + r, y + h - 1 - r, r, c);
-  it.filled_circle(x + w - 1 - r, y + h - 1 - r, r, c);
+  rect(it, x + r, y, w - 2 * r, h, c);
+  rect(it, x, y + r, r, h - 2 * r, c);
+  rect(it, x + w - r, y + r, r, h - 2 * r, c);
+  disc(it, x + r, y + r, r, c);
+  disc(it, x + w - 1 - r, y + r, r, c);
+  disc(it, x + r, y + h - 1 - r, r, c);
+  disc(it, x + w - 1 - r, y + h - 1 - r, r, c);
 }
 
 // Rounded box with a border of width bw
@@ -262,7 +308,7 @@ inline void arc(Display &it, int cx, int cy, int r, int th, float a0, float a1, 
   const float step = std::max(0.6f, (rc * 0.7f) / (r * rad));
   for (float a = a0;; a += step) {
     if (a > a1) a = a1;
-    it.filled_circle(cx + lroundf(r * sinf(a * rad)), cy - lroundf(r * cosf(a * rad)), rc, c);
+    disc(it, cx + lroundf(r * sinf(a * rad)), cy - lroundf(r * cosf(a * rad)), rc, c);
     if (a >= a1) break;
   }
 }
@@ -272,7 +318,7 @@ inline void thick_line(Display &it, int x0, int y0, int x1, int y1, int w, Color
   const int rc = std::max(1, w / 2);
   const int n = std::max(1, int(len / std::max(1.0f, rc * 0.7f)));
   for (int i = 0; i <= n; i++)
-    it.filled_circle(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, rc, c);
+    disc(it, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, rc, c);
 }
 
 // Paint everything in the box (x, y, w, h) that lies outside the circle with colour bg
@@ -280,13 +326,13 @@ inline void mask_circle(Display &it, int cx, int cy, int r, int x, int y, int w,
   for (int yy = y; yy < y + h; yy++) {
     const int dy = yy - cy;
     if (dy * dy > r * r) {
-      it.filled_rectangle(x, yy, w, 1, bg);
+      rect(it, x, yy, w, 1, bg);
       continue;
     }
     const int half = int(sqrtf(float(r * r - dy * dy)));
     const int l = cx - half, rr = cx + half;
-    if (l > x) it.filled_rectangle(x, yy, l - x, 1, bg);
-    if (rr + 1 < x + w) it.filled_rectangle(rr + 1, yy, x + w - rr - 1, 1, bg);
+    if (l > x) rect(it, x, yy, l - x, 1, bg);
+    if (rr + 1 < x + w) rect(it, rr + 1, yy, x + w - rr - 1, 1, bg);
   }
 }
 
@@ -297,10 +343,10 @@ inline void mask_corners(Display &it, int x, int y, int w, int h, int r, Color b
     const float d = float(r - i) - 0.5f;
     const int inset = r - int(sqrtf(std::max(0.0f, float(r * r) - d * d)));
     if (inset <= 0) continue;
-    it.filled_rectangle(x, y + i, inset, 1, bg);
-    it.filled_rectangle(x + w - inset, y + i, inset, 1, bg);
-    it.filled_rectangle(x, y + h - 1 - i, inset, 1, bg);
-    it.filled_rectangle(x + w - inset, y + h - 1 - i, inset, 1, bg);
+    rect(it, x, y + i, inset, 1, bg);
+    rect(it, x + w - inset, y + i, inset, 1, bg);
+    rect(it, x, y + h - 1 - i, inset, 1, bg);
+    rect(it, x + w - inset, y + h - 1 - i, inset, 1, bg);
   }
 }
 
@@ -372,7 +418,7 @@ inline void icon_at(Display &it, int x, int y, BaseFont *f, const char *glyph, C
 }
 
 inline void badge(Display &it, const Fonts &f, int cx, int cy, int r, Color c, const char *glyph, Color fg) {
-  it.filled_circle(cx, cy, r, c);
+  disc(it, cx, cy, r, c);
   icon_at(it, cx, cy, r >= 30 ? f.icon_l : f.icon_m, glyph, fg, c);
 }
 
@@ -390,13 +436,13 @@ inline void status_bar(Display &it, const Theme &th, const Fonts &f, const Statu
   if (s.battery >= 0) {
     const int bw = 26, bh = 14, by = 9;
     x -= 3;
-    it.filled_rectangle(x, by + 4, 3, 6, ink);
+    rect(it, x, by + 4, 3, 6, ink);
     x -= bw;
     rrect(it, x, by, bw, bh, 4, ink);
     rrect(it, x + 2, by + 2, bw - 4, bh - 4, 3, bg);
     const Color fc = s.charging ? th.good : (s.battery <= 10 ? th.bad : ink);
     const int fw = std::max(2, (bw - 6) * std::min(100, s.battery) / 100);
-    it.filled_rectangle(x + 3, by + 3, fw, bh - 6, fc);
+    rect(it, x + 3, by + 3, fw, bh - 6, fc);
     char pct[16];
     snprintf(pct, sizeof(pct), "%d%%", s.battery);
     x -= 5;
@@ -426,12 +472,12 @@ inline void draw_analog(Display &it, const Theme &th, const Clock &c, int cx, in
   const Color hand = th.id == BLOCKS ? th.on_accent : th.ink;
   const Color tick = th.id == BLOCKS ? mix(th.on_accent, th.accent, 0.45f) : th.muted;
   const Color sec = th.id == BLOCKS ? th.bad : th.accent;
-  if (th.id == BUBBLE) it.filled_circle(cx, cy + 4, r, th.surface2);
-  it.filled_circle(cx, cy, r, face);
+  if (th.id == BUBBLE) disc(it, cx, cy + 4, r, th.surface2);
+  disc(it, cx, cy, r, face);
   for (int i = 0; i < 12; i++) {
     const float a = i * 0.5236f;
     const int rr = r - 12;
-    it.filled_circle(cx + lroundf(rr * sinf(a)), cy - lroundf(rr * cosf(a)), i % 3 == 0 ? 4 : 2, tick);
+    disc(it, cx + lroundf(rr * sinf(a)), cy - lroundf(rr * cosf(a)), i % 3 == 0 ? 4 : 2, tick);
   }
   auto hand_to = [&](float a, int len, int w, Color col) {
     thick_line(it, cx, cy, cx + lroundf(len * sinf(a)), cy - lroundf(len * cosf(a)), w, col);
@@ -439,7 +485,7 @@ inline void draw_analog(Display &it, const Theme &th, const Clock &c, int cx, in
   hand_to(((c.hour % 12) + c.minute / 60.0f) * 0.5236f, r * 48 / 100, 9, hand);
   hand_to((c.minute + c.second / 60.0f) * 0.10472f, r * 72 / 100, 6, hand);
   hand_to(c.second * 0.10472f, r * 78 / 100, 2, sec);
-  it.filled_circle(cx, cy, 7, sec);
+  disc(it, cx, cy, 7, sec);
 }
 
 inline void draw_home(Display &it, const Theme &th, const Fonts &f, const Status &st, const Clock &c,
@@ -464,14 +510,14 @@ inline void draw_home(Display &it, const Theme &th, const Fonts &f, const Status
   switch (th.id) {
     case NIGHT: {
       it.fill(th.bg);
-      it.filled_circle(60, 330, 140, th.surface2);
-      it.filled_circle(222, 340, 130, th.surface2);
-      it.filled_circle(200, 58, 32, th.surface2);
-      it.filled_circle(200, 58, 19, hex(0xFFE6A8));
-      it.filled_circle(209, 51, 17, th.surface2);
+      disc(it, 60, 330, 140, th.surface2);
+      disc(it, 222, 340, 130, th.surface2);
+      disc(it, 200, 58, 32, th.surface2);
+      disc(it, 200, 58, 19, hex(0xFFE6A8));
+      disc(it, 209, 51, 17, th.surface2);
       static const int STARS[7][3] = {{140, 46, 1}, {98, 40, 1}, {232, 104, 1}, {224, 150, 2}, {200, 172, 1},
                                       {154, 24, 1}, {8, 170, 1}};
-      for (const auto &s : STARS) it.filled_circle(s[0], s[1], s[2], s[2] > 1 ? th.ink : th.muted);
+      for (const auto &s : STARS) disc(it, s[0], s[1], s[2], s[2] > 1 ? th.ink : th.muted);
       status_bar(it, th, f, st, th.status_ink, th.bg);
       text(it, 16, 54, f.body, th.accent2, th.bg, TextAlign::CENTER_LEFT, c.greeting());
       text(it, 12, 130, f.clock, th.ink, th.bg, TextAlign::BASELINE_LEFT, hm);
@@ -495,8 +541,8 @@ inline void draw_home(Display &it, const Theme &th, const Fonts &f, const Status
     case BLOCKS: {
       it.fill(th.bg);
       rrect(it, 0, -30, 240, 196, 28, th.accent);
-      it.filled_circle(218, 20, 58, hex(0xFFB020));
-      it.filled_circle(218, 20, 30, hex(0xFFE08A));
+      disc(it, 218, 20, 58, hex(0xFFB020));
+      disc(it, 218, 20, 30, hex(0xFFE08A));
       status_bar(it, th, f, st, th.on_accent, th.accent, c.day);
       text(it, 12, 122, f.clock, th.on_accent, th.accent, TextAlign::BASELINE_LEFT, hm);
       text(it, 18 + text_w(it, f.clock, hm), 122, f.body, th.on_accent, th.accent, TextAlign::BASELINE_LEFT, c.ampm());
@@ -519,8 +565,8 @@ inline void draw_home(Display &it, const Theme &th, const Fonts &f, const Status
 
     default: {  // Bubble
       it.fill(th.bg);
-      it.filled_circle(226, 190, 54, th.surface2);
-      it.filled_circle(6, 74, 30, th.surface2);
+      disc(it, 226, 190, 54, th.surface2);
+      disc(it, 6, 74, 30, th.surface2);
       status_bar(it, th, f, st, th.status_ink, th.bg);
       const std::string g = c.greeting() + "!";
       const bool day = c.hour >= 6 && c.hour < 18;
@@ -531,7 +577,7 @@ inline void draw_home(Display &it, const Theme &th, const Fonts &f, const Status
       text(it, 120, 112, f.clock, th.ink, th.bg, TextAlign::CENTER, hm);
       text(it, 120, 156, f.body, th.muted, th.bg, TextAlign::CENTER, full_date);
       rrect(it, 14, 180, 212, 48, 20, th.surface);
-      it.filled_circle(40, 204, 16, th.soft[0]);
+      disc(it, 40, 204, 16, th.soft[0]);
       std::string hint = "Pop in a card!";
       const char *glyph = icon::card;
       if (hi.sleep_left_s) {
@@ -568,13 +614,13 @@ inline void draw_playing(Display &it, const Theme &th, const Fonts &f, const Sta
     case NIGHT: {
       it.fill(th.bg);
       const int cy = 98;
-      it.filled_circle(120, cy, 68, th.surface2);
+      disc(it, 120, cy, 68, th.surface2);
       if (art) {
         it.image(120 - aw / 2, cy - ah / 2, art);
         mask_circle(it, 120, cy, 53, 120 - aw / 2, cy - ah / 2, aw, ah, th.surface2);
         mask_circle(it, 120, cy, 68, 120 - aw / 2, cy - ah / 2, aw, ah, th.bg);
       } else {
-        it.filled_circle(120, cy, 53, th.surface);
+        disc(it, 120, cy, 53, th.surface);
         icon_at(it, 120, cy, f.icon_l, icon::music, th.strong[tint], th.surface);
       }
       arc(it, 120, cy, 61, 8, 0, 360, th.dim);
@@ -595,11 +641,11 @@ inline void draw_playing(Display &it, const Theme &th, const Fonts &f, const Sta
     case BLOCKS: {
       it.fill(th.bg);
       const Color band = source_colour(th, np.source);
-      it.filled_circle(26, 70, 20, th.strong[3]);
-      it.filled_circle(218, 116, 34, th.strong[0]);
-      it.filled_circle(206, 50, 3, th.ink);
-      it.filled_circle(36, 124, 3, th.ink);
-      it.filled_circle(188, 140, 2, th.ink);
+      disc(it, 26, 70, 20, th.strong[3]);
+      disc(it, 218, 116, 34, th.strong[0]);
+      disc(it, 206, 50, 3, th.ink);
+      disc(it, 36, 124, 3, th.ink);
+      disc(it, 188, 140, 2, th.ink);
       if (art) {
         it.image(120 - aw / 2, 30, art);
         mask_corners(it, 120 - aw / 2, 30, aw, ah, 18, th.bg);
@@ -630,16 +676,16 @@ inline void draw_playing(Display &it, const Theme &th, const Fonts &f, const Sta
         rrect(it, bx, byy, bw, 9, 4, mix(th.on_accent, band, 0.55f));
         const int fw = std::max(9, bw * np.track / np.tracks);
         rrect(it, bx, byy, fw, 9, 4, th.ink);
-        it.filled_circle(bx + fw - 5, byy + 4, 8, th.ink);
-        it.filled_circle(bx + fw - 5, byy + 4, 4, band);
+        disc(it, bx + fw - 5, byy + 4, 8, th.ink);
+        disc(it, bx + fw - 5, byy + 4, 4, band);
       }
       return;
     }
 
     default: {  // Bubble
       it.fill(th.bg);
-      it.filled_circle(230, 56, 40, th.surface2);
-      it.filled_circle(8, 150, 30, th.surface2);
+      disc(it, 230, 56, 40, th.surface2);
+      disc(it, 8, 150, 30, th.surface2);
       status_bar(it, th, f, st, th.status_ink, th.bg, now);
       rrect(it, 62, 40, 120, 120, 24, th.surface2);
       if (art) {
@@ -671,23 +717,23 @@ inline void draw_volume(Display &it, const Theme &th, const Fonts &f, const Stat
   const int cx = 120, cy = 132, r = 80, w = 16;
   const float A0 = -150.0f, SPAN = 300.0f;
   scale_max = std::max(100, scale_max);
-  it.filled_circle(cx, cy, 100, th.id == BUBBLE ? th.surface : th.surface2);
+  disc(it, cx, cy, 100, th.id == BUBBLE ? th.surface : th.surface2);
   arc(it, cx, cy, r, w, A0, A0 + SPAN, th.id == BUBBLE ? th.dim : th.dim);
   const Color val = th.id == BLOCKS ? th.accent : (th.id == NIGHT ? th.accent : th.accent2);
   const int base = std::min(pct, 100);
   if (base > 0) arc(it, cx, cy, r, w, A0, A0 + SPAN * base / scale_max, val);
   if (pct > 100) arc(it, cx, cy, r, w, A0 + SPAN * 100 / scale_max, A0 + SPAN * pct / scale_max, th.warn);
-  const Color disc = th.id == BUBBLE ? th.surface : th.surface2;
+  const Color disc_c = th.id == BUBBLE ? th.surface : th.surface2;
   if (limit > 0 && limit < 100) {
     const float a = (A0 + SPAN * limit / scale_max) * 3.14159265f / 180.0f;
     const int lx = cx + lroundf(r * sinf(a)), ly = cy - lroundf(r * cosf(a));
-    it.filled_circle(lx, ly, 10, disc);
-    it.filled_circle(lx, ly, 6, th.id == BLOCKS ? th.bad : (th.id == NIGHT ? th.accent2 : th.accent));
+    disc(it, lx, ly, 10, disc_c);
+    disc(it, lx, ly, 6, th.id == BLOCKS ? th.bad : (th.id == NIGHT ? th.accent2 : th.accent));
   }
   char num[16];
   snprintf(num, sizeof(num), "%d", pct);
-  text(it, cx, cy - 4, f.large, pct > 100 ? th.warn : th.ink, disc, TextAlign::CENTER, num);
-  text(it, cx, cy + 30, f.small, pct > 100 ? th.warn : th.muted, disc, TextAlign::CENTER,
+  text(it, cx, cy - 4, f.large, pct > 100 ? th.warn : th.ink, disc_c, TextAlign::CENTER, num);
+  text(it, cx, cy + 30, f.small, pct > 100 ? th.warn : th.muted, disc_c, TextAlign::CENTER,
        pct > 100 ? "Boost" : "Volume");
   if (limit > 0 && limit < 100) {
     char lim[16];
@@ -712,22 +758,22 @@ inline void draw_card(Display &it, const Theme &th, const Fonts &f, const Status
   if (th.id == BUBBLE) badge_fg = Color(255, 255, 255);
   it.fill(bg);
   if (th.id == NIGHT) {
-    it.filled_circle(120, 96, 80, th.surface2);
+    disc(it, 120, 96, 80, th.surface2);
     sparkle(it, 44, 52, 5, hex(0xFFE6A8));
     sparkle(it, 200, 44, 4, th.accent);
     sparkle(it, 206, 146, 4, th.good);
-    it.filled_circle(30, 140, 2, th.ink);
-    it.filled_circle(84, 36, 1, th.ink);
+    disc(it, 30, 140, 2, th.ink);
+    disc(it, 84, 36, 1, th.ink);
   } else if (th.id == BUBBLE) {
     static const int DOTS[8][3] = {{40, 60, 6}, {198, 52, 5}, {60, 140, 4}, {186, 136, 7},
                                    {22, 104, 3}, {214, 98, 4}, {92, 40, 3}, {150, 38, 4}};
-    for (int i = 0; i < 8; i++) it.filled_circle(DOTS[i][0], DOTS[i][1], DOTS[i][2], th.strong[i % 6]);
+    for (int i = 0; i < 8; i++) disc(it, DOTS[i][0], DOTS[i][1], DOTS[i][2], th.strong[i % 6]);
   } else {
-    it.filled_circle(30, 60, 26, mix(bg, Color(255, 255, 255), 0.25f));
-    it.filled_circle(222, 222, 26, mix(bg, th.on_accent, 0.15f));
+    disc(it, 30, 60, 26, mix(bg, Color(255, 255, 255), 0.25f));
+    disc(it, 222, 222, 26, mix(bg, th.on_accent, 0.15f));
   }
   status_bar(it, th, f, st, th.id == BLOCKS ? th.on_accent : th.status_ink, bg);
-  if (th.id == NIGHT) it.filled_circle(120, 96, 44, mix(badge_c, th.surface2, 0.6f));
+  if (th.id == NIGHT) disc(it, 120, 96, 44, mix(badge_c, th.surface2, 0.6f));
   badge(it, f, 120, 96, 36, badge_c, ok ? icon::check : icon::close, badge_fg);
   const std::string msg = message.empty() ? std::string(ok ? "Card scanned" : "Unknown card") : message;
   auto lines = wrap(it, f.title, msg, 220, 2);
@@ -748,7 +794,7 @@ inline void draw_bluetooth(Display &it, const Theme &th, const Fonts &f, const S
   it.fill(th.bg);
   status_bar(it, th, f, st, th.status_ink, th.bg);
   const Color ring = th.id == BUBBLE ? th.soft[2] : th.surface;
-  it.filled_circle(120, 90, 52, ring);
+  disc(it, 120, 90, 52, ring);
   badge(it, f, 120, 90, 36, th.accent2, icon::bluetooth, th.id == BUBBLE ? Color(255, 255, 255) : th.on_accent);
   text(it, 120, 162, f.title, th.ink, th.bg, TextAlign::CENTER, ellipsize(it, f.title, title, 224));
   text(it, 120, 190, f.body, th.muted, th.bg, TextAlign::CENTER, ellipsize(it, f.body, sub, 224));
@@ -763,7 +809,7 @@ inline void draw_toothbrush(Display &it, const Theme &th, const Fonts &f, const 
   if (done) {
     if (th.id == BUBBLE) {
       static const int DOTS[6][3] = {{44, 62, 6}, {196, 56, 5}, {62, 144, 4}, {184, 140, 7}, {24, 106, 3}, {216, 100, 4}};
-      for (int i = 0; i < 6; i++) it.filled_circle(DOTS[i][0], DOTS[i][1], DOTS[i][2], th.strong[i]);
+      for (int i = 0; i < 6; i++) disc(it, DOTS[i][0], DOTS[i][1], DOTS[i][2], th.strong[i]);
     } else {
       sparkle(it, 48, 58, 5, th.accent);
       sparkle(it, 194, 52, 4, th.accent2);
@@ -778,8 +824,8 @@ inline void draw_toothbrush(Display &it, const Theme &th, const Fonts &f, const 
   static const char *const ZONES[5] = {"Top left", "Top right", "Bottom left", "Bottom right", "Tongue"};
   zone = std::max(0, std::min(4, zone));
   const int cx = 120, cy = 136, r = 86, w = 18;
-  const Color disc = th.id == BUBBLE ? th.surface : th.surface2;
-  it.filled_circle(cx, cy, r - w / 2 - 4, disc);
+  const Color disc_c = th.id == BUBBLE ? th.surface : th.surface2;
+  disc(it, cx, cy, r - w / 2 - 4, disc_c);
   const float total = 135000.0f, gap = 7.0f;
   for (int i = 0; i < 5; i++) {
     const float s = (i == 0 ? 0.0f : ENDS[i - 1]) * 360.0f / total + gap / 2;
@@ -799,9 +845,9 @@ inline void draw_toothbrush(Display &it, const Theme &th, const Fonts &f, const 
   const uint32_t left = elapsed_ms >= 135000 ? 0 : (135000 - elapsed_ms + 999) / 1000;
   char t[16];
   snprintf(t, sizeof(t), "%u:%02u", unsigned(left / 60), unsigned(left % 60));
-  icon_at(it, cx, cy - 40, f.icon_m, icon::tooth, th.strong[zone % 6], disc);
-  text(it, cx, cy + 2, f.large, th.ink, disc, TextAlign::CENTER, t);
-  text(it, cx, cy + 36, f.body, th.id == BLOCKS ? th.strong[zone % 6] : th.muted, disc, TextAlign::CENTER, ZONES[zone]);
+  icon_at(it, cx, cy - 40, f.icon_m, icon::tooth, th.strong[zone % 6], disc_c);
+  text(it, cx, cy + 2, f.large, th.ink, disc_c, TextAlign::CENTER, t);
+  text(it, cx, cy + 36, f.body, th.id == BLOCKS ? th.strong[zone % 6] : th.muted, disc_c, TextAlign::CENTER, ZONES[zone]);
 }
 
 // Wake clock: time to sleep (moon) or good morning (sun)
@@ -811,10 +857,10 @@ inline void draw_wake(Display &it, const Theme &th, const Fonts &f, const Status
     const Color SKY = th.id == NIGHT ? th.bg : hex(0x0A0C30), MOON = hex(0xFADE82), STAR = hex(0xBEC3FF);
     it.fill(SKY);
     status_bar(it, th, f, st, hex(0xB9B3FF), SKY);
-    it.filled_circle(120, 100, 44, MOON);
-    it.filled_circle(141, 86, 40, SKY);
+    disc(it, 120, 100, 44, MOON);
+    disc(it, 141, 86, 40, SKY);
     static const int STARS[6][2] = {{52, 62}, {186, 60}, {70, 140}, {176, 132}, {42, 102}, {200, 100}};
-    for (const auto &p : STARS) it.filled_circle(p[0], p[1], 2, STAR);
+    for (const auto &p : STARS) disc(it, p[0], p[1], 2, STAR);
     sparkle(it, 168, 44, 3, MOON);
     text(it, 120, 174, f.title, hex(0xEBEBFF), SKY, TextAlign::CENTER, "Time to sleep");
     text(it, 120, 204, f.body, hex(0x969BD2), SKY, TextAlign::CENTER, when);
@@ -827,7 +873,7 @@ inline void draw_wake(Display &it, const Theme &th, const Fonts &f, const Status
       thick_line(it, 120 + lroundf(44 * cosf(a)), 96 + lroundf(44 * sinf(a)), 120 + lroundf(58 * cosf(a)),
                  96 + lroundf(58 * sinf(a)), 5, SUN);
     }
-    it.filled_circle(120, 96, 34, SUN);
+    disc(it, 120, 96, 34, SUN);
     text(it, 120, 174, f.title, INK, DAY, TextAlign::CENTER, "Good morning!");
     text(it, 120, 204, f.body, INK, DAY, TextAlign::CENTER, when);
   }
@@ -836,15 +882,15 @@ inline void draw_wake(Display &it, const Theme &th, const Fonts &f, const Status
 inline void draw_splash(Display &it, const Theme &th, const Fonts &f, const std::string &name, int dots) {
   it.fill(th.bg);
   if (th.id == BUBBLE) {
-    it.filled_circle(214, 40, 44, th.surface2);
-    it.filled_circle(24, 206, 36, th.surface2);
+    disc(it, 214, 40, 44, th.surface2);
+    disc(it, 24, 206, 36, th.surface2);
   }
   const Color c = th.id == BLOCKS ? th.accent : (th.id == NIGHT ? th.accent : th.accent);
-  it.filled_circle(120, 100, 54, c);
+  disc(it, 120, 100, 54, c);
   const Color tri = th.id == BUBBLE ? Color(255, 255, 255) : th.on_accent;
   it.filled_triangle(104, 74, 104, 126, 148, 100, tri);
   text(it, 120, 180, f.title, th.ink, th.bg, TextAlign::CENTER, name);
-  for (int d = 0; d < 3; d++) it.filled_circle(106 + d * 14, 214, 4, d < dots ? th.ink : th.dim);
+  for (int d = 0; d < 3; d++) disc(it, 106 + d * 14, 214, 4, d < dots ? th.ink : th.dim);
 }
 
 }  // namespace yoto_ui

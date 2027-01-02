@@ -303,8 +303,8 @@ class Menu {
       const int track_h = ROWS * ROW_H - 4;
       const int bar_h = std::max(12, track_h * ROWS / n);
       const int bar_y = LIST_Y + (track_h - bar_h) * this->top_ / (n - ROWS);
-      it.filled_rectangle(234, LIST_Y, 3, track_h, th.dim);
-      it.filled_rectangle(234, bar_y, 3, bar_h, th.ink);
+      yoto_ui::rect(it, 234, LIST_Y, 3, track_h, th.dim);
+      yoto_ui::rect(it, 234, bar_y, 3, bar_h, th.ink);
     }
   }
 
@@ -381,8 +381,8 @@ class Menu {
       const int rows = (n + 1) / 2, track_h = 198;
       const int bar_h = std::max(16, track_h * 2 / rows);
       const int bar_y = 38 + (track_h - bar_h) * (this->top_ / 2) / std::max(1, rows - 2);
-      it.filled_rectangle(237, 38, 2, track_h, th.dim);
-      it.filled_rectangle(237, bar_y, 2, bar_h, th.ink);
+      yoto_ui::rect(it, 237, 38, 2, track_h, th.dim);
+      yoto_ui::rect(it, 237, bar_y, 2, bar_h, th.ink);
     }
   }
 
@@ -395,7 +395,7 @@ class Menu {
       const Color tb = yoto_ui::mix(th.tile_bg(idx), th.bg, th.id == yoto_ui::BUBBLE ? 0.25f : 0.4f);
       const Color ib = yoto_ui::mix(th.icon_bg(idx), tb, 0.35f);
       yoto_ui::rrect(it, x, 62, 76, 100, 22, tb);
-      it.filled_circle(x + 38, 112, 22, ib);
+      yoto_ui::disc(it, x + 38, 112, 22, ib);
       yoto_ui::icon_at(it, x + 38, 112, f.icon_m, this->icon_for_(items[idx]), yoto_ui::mix(th.icon_fg(idx), ib, 0.3f), ib);
     };
     side(s - 1, -42);
@@ -405,7 +405,7 @@ class Menu {
     if (th.id == yoto_ui::NIGHT)
       yoto_ui::rrect(it, 55, 37, 130, 140, 36, yoto_ui::mix(th.accent, th.bg, 0.65f));
     yoto_ui::rbox(it, 62, 44, 116, 126, 30, tb, th.ring(), 3);
-    it.filled_circle(120, 107, 38, th.icon_bg(s));
+    yoto_ui::disc(it, 120, 107, 38, th.icon_bg(s));
     yoto_ui::icon_at(it, 120, 107, f.icon_l, this->icon_for_(cur), th.icon_fg(s), th.icon_bg(s));
     yoto_ui::text(it, 120, 192, f.title, th.ink, th.bg, TextAlign::CENTER,
                   this->fit_(it, f.title, plain_(cur.label), 224, true));
@@ -419,7 +419,7 @@ class Menu {
           yoto_ui::rrect(it, x, 229, 18, 8, 4, th.accent);
           x += 24;
         } else {
-          it.filled_circle(x + 4, 232, 3, th.dim);
+          yoto_ui::disc(it, x + 4, 232, 3, th.dim);
           x += 12;
         }
       }
