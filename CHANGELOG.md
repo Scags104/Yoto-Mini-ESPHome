@@ -13,6 +13,8 @@
 - **Command cards:** `cmd: toothbrush`, `cmd: sleep 30`, `cmd: noise brown`, `cmd: volume 40`,
   `cmd: stop` in `cards.txt`.
 - **Backup and restore** on the admin page: all settings plus `cards.txt` and `stations.txt`.
+- **Wiki:** quick-reference pages at
+  [github.com/Scags104/Yoto-Mini-ESPHome/wiki](https://github.com/Scags104/Yoto-Mini-ESPHome/wiki).
 
 New Home Assistant entities: Maximum volume, Night maximum volume, Wake clock, Wake sound,
 Bedtime, Wake time.

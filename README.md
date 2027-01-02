@@ -14,6 +14,9 @@ and a colour screen – with no Yoto cloud account involved.
 > GitHub Actions before it's published. Every feature listed below has been tested and is
 > working on real hardware.
 
+**Quick reference:** the [wiki](https://github.com/Scags104/Yoto-Mini-ESPHome/wiki) has short
+pages for installing, cards, bedtime features, Home Assistant and troubleshooting.
+
 ---
 
 ## Contents
@@ -640,6 +643,7 @@ secrets.example.yaml
 components/          custom components (loaded from git at the release tag)
 sounds/ images/      chimes, toothbrush cues and pictures (downloaded at the release tag)
 storage/             example files for the Yoto's storage (stations.txt, toothbrush music)
+wiki/                the wiki pages (published by a workflow on release)
 CHANGELOG.md
 release.sh
 ```
